@@ -25,7 +25,6 @@
       environment: "{{ postgresql_pg_dump_env | default({}) }}"
       no_log: "{{ __postgresql_no_log }}"
       register: _postgresql_version_result
-      when: _postgresql_version is not defined
 
     - name: Set PostgreSQL version fact
       ansible.builtin.set_fact:
@@ -35,6 +34,19 @@
       when:
         - _postgresql_version_result is not skipped
         - _postgresql_version_result.query_result | length > 0
+
+    - name: Read RPM PostgreSQL dump client version
+      ansible.builtin.command:
+        argv: [pg_dump, --version]
+      changed_when: false
+      register: _postgresql_dump_client_version
+
+    - name: Validate RPM dump client compatibility
+      ansible.builtin.assert:
+        that:
+          - _postgresql_version_result.query_result[0].server_version
+            | ansible.aap_snapshot.postgresql_validate_dump_client(_postgresql_dump_client_version.stdout)
+        quiet: true
 
     - name: Perform a PostgreSQL dump.
       community.postgresql.postgresql_db:
@@ -94,7 +106,6 @@
       environment: "{{ postgresql_pg_dump_env | default({}) }}"
       no_log: "{{ __postgresql_no_log }}"
       register: _postgresql_version_result
-      when: _postgresql_version is not defined
 
     - name: Set PostgreSQL version fact
       ansible.builtin.set_fact:
@@ -112,6 +123,20 @@
       vars:
         postgresql_temp_container_volumes:
           - "{{ postgresql_export_dir }}:{{ postgresql_export_dir }}:Z"
+
+    - name: Read container PostgreSQL dump client version
+      containers.podman.podman_container_exec:
+        name: "{{ postgresql_temp_container_name }}"
+        argv: [pg_dump, --version]
+      changed_when: false
+      register: _postgresql_dump_client_version
+
+    - name: Validate container dump client compatibility
+      ansible.builtin.assert:
+        that:
+          - _postgresql_version_result.query_result[0].server_version
+            | ansible.aap_snapshot.postgresql_validate_dump_client(_postgresql_dump_client_version.stdout)
+        quiet: true
 
     - name: Perform a PostgreSQL dump.
       containers.podman.podman_container_exec:
@@ -246,7 +271,6 @@
           register: _postgresql_version_ocp
           failed_when: _postgresql_version_ocp.rc != 0
           no_log: "{{ __postgresql_no_log }}"
-          when: _postgresql_version is not defined
 
         - name: Set PostgreSQL version fact
           ansible.builtin.set_fact:
@@ -256,6 +280,23 @@
           when:
             - _postgresql_version_ocp is not skipped
             - _postgresql_version_ocp.stdout is defined
+
+        - name: Read OCP PostgreSQL dump client version
+          kubernetes.core.k8s_exec:
+            namespace: "{{ postgresql_ocp_namespace }}"
+            pod: "{{ _pg_pod_name }}"
+            container: postgres
+            command: pg_dump --version
+          changed_when: false
+          register: _postgresql_dump_client_version
+          failed_when: _postgresql_dump_client_version.rc != 0
+
+        - name: Validate OCP dump client compatibility
+          ansible.builtin.assert:
+            that:
+              - _postgresql_version_ocp.stdout
+                | ansible.aap_snapshot.postgresql_validate_dump_client(_postgresql_dump_client_version.stdout)
+            quiet: true
 
         - name: Dump and transfer database from PostgreSQL pod
           block:

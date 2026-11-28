@@ -1,0 +1,4 @@
+---
+bugfixes:
+  - Validate that the PostgreSQL dump client is not older than the source server before exporting, failing with both versions and the ``postgresql_temp_container_image`` override to use instead of a raw ``pg_dump`` version mismatch partway through the export.
+...

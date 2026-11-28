@@ -1,0 +1,43 @@
+---
+# Copyright: (c) 2026, Red Hat, Inc.
+# GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
+DOCUMENTATION:
+  name: postgresql_validate_dump_client
+  short_description: Assert the pg_dump client is new enough for the source server
+  version_added: "1.2.0"
+  description:
+    - >-
+      C(pg_dump) refuses to dump from a server newer than itself. This filter
+      compares the two major versions and fails before the dump is attempted.
+    - >-
+      The failure names both versions and the C(postgresql_temp_container_image)
+      override needed to select a newer client, instead of surfacing a raw
+      C(pg_dump) version-mismatch error partway through the export.
+  positional: _input, client_version
+  options:
+    _input:
+      description:
+        - The PostgreSQL server version.
+        - Accepts a bare major version or a full C(server_version) string.
+      type: str
+      required: true
+    client_version:
+      description:
+        - The dump client version, such as the output of C(pg_dump --version).
+      type: str
+      required: true
+
+EXAMPLES: |
+  - name: Validate dump client compatibility
+    ansible.builtin.assert:
+      that:
+        - _server_version | ansible.aap_snapshot.postgresql_validate_dump_client(_client.stdout)
+      quiet: true
+
+RETURN:
+  _value:
+    description:
+      - C(true) when the client is the same version as the server or newer.
+      - Raises a filter error naming both versions otherwise.
+    type: bool
+...
