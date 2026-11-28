@@ -1,0 +1,31 @@
+---
+# Copyright: (c) 2026, Red Hat, Inc.
+# GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
+DOCUMENTATION:
+  name: postgresql_dbname
+  short_description: Quote a database name as a libpq dbname conninfo string
+  version_added: "1.2.0"
+  description:
+    - >-
+      Renders a database name as an explicit C(dbname='...') conninfo value,
+      escaping backslashes and single quotes.
+    - >-
+      Passing the name this way stops libpq treating a database name that
+      contains C(=) as additional connection parameters.
+  positional: _input
+  options:
+    _input:
+      description: The database name.
+      type: str
+      required: true
+
+EXAMPLES: |
+  - name: Build an explicit dbname parameter
+    ansible.builtin.set_fact:
+      conninfo: "{{ db_settings.default.NAME | ansible.aap_snapshot.postgresql_dbname }}"
+
+RETURN:
+  _value:
+    description: A quoted C(dbname) conninfo string.
+    type: str
+...

@@ -1,0 +1,31 @@
+---
+# Copyright: (c) 2026, Red Hat, Inc.
+# GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
+DOCUMENTATION:
+  name: postgresql_ssl_environment
+  short_description: Build libpq TLS environment variables from connection options
+  version_added: "1.2.0"
+  description:
+    - >-
+      Maps C(sslmode), C(sslrootcert), C(sslcert), and C(sslkey) onto the
+      corresponding C(PGSSL*) environment variables.
+    - >-
+      Computes a fresh mapping on every call so TLS settings from one component
+      never leak into another. Keys that are unset or empty are omitted.
+  positional: _input
+  options:
+    _input:
+      description: The C(OPTIONS) mapping of a component's connection settings.
+      type: dict
+      required: true
+
+EXAMPLES: |
+  - name: Export TLS settings for pg_dump
+    ansible.builtin.set_fact:
+      pg_env: "{{ db_settings.default.OPTIONS | ansible.aap_snapshot.postgresql_ssl_environment }}"
+
+RETURN:
+  _value:
+    description: Mapping of C(PGSSL*) environment variable names to values.
+    type: dict
+...
