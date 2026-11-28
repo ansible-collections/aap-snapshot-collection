@@ -1,0 +1,42 @@
+---
+# Copyright: (c) 2026, Red Hat, Inc.
+# GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
+DOCUMENTATION:
+  name: postgresql_restore_failed
+  short_description: Decide whether a pg_restore result must be treated as a failure
+  version_added: "1.2.0"
+  description:
+    - Classifies a registered C(pg_restore) command result.
+    - >-
+      C(pg_restore) continues past per-statement failures and exits non-zero at
+      the end, reporting them as C(ERROR) rather than C(FATAL). Matching on
+      C(FATAL) alone therefore treats missing extensions, permission denials,
+      missing roles, and data-load failures as success.
+    - >-
+      Returns C(false) only when the restore completed cleanly, or when every
+      reported error is an inherited-partition C(DROP CONSTRAINT) cleanup that
+      is fully accounted for by the C(errors ignored on restore) summary count.
+      Any other output is a failure.
+  positional: _input
+  options:
+    _input:
+      description:
+        - The registered result of a C(pg_restore) command.
+        - Read from the C(rc) and C(stderr) keys.
+      type: dict
+      required: true
+
+EXAMPLES: |
+  - name: Restore database
+    ansible.builtin.command:
+      argv: [pg_restore, --clean, --if-exists, --no-owner, "{{ archive }}"]
+    register: _restore
+    failed_when: _restore | ansible.aap_snapshot.postgresql_restore_failed
+
+RETURN:
+  _value:
+    description:
+      - C(true) when the restore must be treated as failed.
+      - C(false) when it succeeded or only produced tolerated constraint cleanup.
+    type: bool
+...
