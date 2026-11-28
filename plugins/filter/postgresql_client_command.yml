@@ -1,0 +1,48 @@
+---
+# Copyright: (c) 2026, Red Hat, Inc.
+# GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
+DOCUMENTATION:
+  name: postgresql_client_command
+  short_description: Build a shell-free PostgreSQL client command for pod exec
+  version_added: "1.2.0"
+  description:
+    - >-
+      Wraps a PostgreSQL client invocation in C(env) so connection details and
+      TLS settings travel as environment variables rather than arguments.
+    - >-
+      The result is quoted so it survives the C(shlex.split) performed by
+      C(kubernetes.core.k8s_exec) unchanged, and no shell is involved, so
+      credentials and identifiers are never word-split or expanded.
+    - >-
+      The database name is passed as an explicit C(dbname) conninfo string,
+      which stops libpq interpreting a name containing C(=) as extra
+      connection parameters.
+  positional: _input, argv
+  options:
+    _input:
+      description:
+        - Connection settings as returned by C(postgresql_decode_secret).
+        - When empty, only the client arguments are wrapped.
+      type: dict
+      required: true
+    argv:
+      description: The client argument vector, such as C([psql, -XAt, --command, ...]).
+      type: list
+      elements: str
+      required: true
+
+EXAMPLES: |
+  - name: Query the target server version from the migration pod
+    kubernetes.core.k8s_exec:
+      namespace: "{{ namespace }}"
+      pod: "{{ pod }}"
+      container: postgres
+      command: >-
+        {{ db_settings | ansible.aap_snapshot.postgresql_client_command(
+             ['psql', '-XAt', '--command', 'SHOW server_version']) }}
+
+RETURN:
+  _value:
+    description: A quoted C(env) command line.
+    type: str
+...
