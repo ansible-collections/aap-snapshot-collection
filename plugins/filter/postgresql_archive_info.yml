@@ -1,0 +1,44 @@
+---
+# Copyright: (c) 2026, Red Hat, Inc.
+# GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
+DOCUMENTATION:
+  name: postgresql_archive_info
+  short_description: Build an extension-preserving pg_restore list from an archive
+  version_added: "1.2.0"
+  description:
+    - >-
+      Inspects a C(pg_dump) archive table of contents together with its
+      schema-only SQL, and returns both the archive's requirements and a
+      filtered restore list.
+    - >-
+      The restore list omits C(EXTENSION) and C(COMMENT - EXTENSION) entries,
+      and the schema entries owned by those extensions, so C(pg_restore) never
+      issues extension DDL. Managed PostgreSQL rejects that DDL from a
+      non-superuser, and dropping an extension's schema would remove an
+      extension the target already provides.
+    - Extension configuration-table data is retained and still restored.
+  positional: _input, schema_sql
+  options:
+    _input:
+      description: Output of C(pg_restore --list) for the archive.
+      type: str
+      required: true
+    schema_sql:
+      description: Output of C(pg_restore --verbose --schema-only) for the archive.
+      type: str
+      required: true
+
+EXAMPLES: |
+  - name: Build an extension-preserving restore list
+    ansible.builtin.set_fact:
+      archive: "{{ toc.stdout | ansible.aap_snapshot.postgresql_archive_info(schema.stdout) }}"
+
+RETURN:
+  _value:
+    description:
+      - Archive requirements and the filtered restore list.
+      - >-
+        Contains C(source_major), C(dump_major), C(extensions),
+        C(schemas), C(restored_schemas), and C(restore_toc).
+    type: dict
+...

@@ -240,3 +240,166 @@ def test_rpm_dump_does_not_expand_literal_dollar_identifiers():
     option = task['ansible.builtin.command'].get('expand_argument_vars', 'missing')
     assert environment.from_string(option).render(ansible_version={'full': '2.16.0'}, omit='omitted') is False
     assert environment.from_string(option).render(ansible_version={'full': '2.14.0'}, omit='omitted') == 'omitted'
+
+
+TOC = ''';
+; Dumped from database version: 15.7
+; Dumped by pg_dump version: 15.7
+;
+1; 2615 2200 SCHEMA - public source
+2; 3079 123 EXTENSION - hstore
+3; 0 0 COMMENT - EXTENSION hstore
+4; 1259 456 TABLE public app source
+5; 0 456 TABLE DATA public app source
+6; 0 999 TABLE DATA public extension_config source
+'''
+SCHEMA = '''-- TOC entry 1 (class 2615 OID 2200)
+CREATE SCHEMA public;
+-- TOC entry 2 (class 3079 OID 123)
+CREATE EXTENSION IF NOT EXISTS hstore WITH SCHEMA public;
+'''
+
+
+def test_filter_preserves_application_and_extension_configuration_data(pg):
+    archive = pg.archive_info(TOC, SCHEMA)
+    assert archive['extensions'] == {'hstore': 'public'}
+    assert 'EXTENSION' not in archive['restore_toc']
+    assert 'SCHEMA - public' not in archive['restore_toc']
+    assert 'TABLE DATA public extension_config source' in archive['restore_toc']
+    assert 'TABLE public app source' in archive['restore_toc']
+    assert archive['source_major'] == archive['dump_major'] == 15
+
+
+def test_extension_schema_uses_quoted_sql_identifiers(pg):
+    assert pg.archive_info(
+        TOC,
+        '-- TOC entry 1 (class 2615 OID 2200)\nCREATE SCHEMA "custom schema";\nCREATE EXTENSION IF NOT EXISTS hstore WITH SCHEMA "custom schema";',
+    )[
+        'extensions'
+    ] == {'hstore': 'custom schema'}
+
+
+def target_state():
+    return {
+        'version': 150007,
+        'writable': True,
+        'database_create': True,
+        'extensions': {'hstore': 'public'},
+        'schemas': {'public': {'usage': True, 'create': True, 'owned': True}},
+        'unowned_objects': 0,
+    }
+
+
+@pytest.mark.parametrize(
+    'mutation,message',
+    [
+        ({'extensions': {}}, 'hstore'),
+        ({'extensions': {'hstore': 'wrong'}}, 'hstore'),
+        ({'writable': False}, 'writable'),
+        ({'database_create': False}, 'CREATE'),
+        ({'unowned_objects': 1}, 'ownership'),
+        ({'schemas': {'public': {'usage': True, 'create': False, 'owned': True}}}, 'public'),
+        ({'version': 140010}, 'downgrade'),
+    ],
+)
+def test_target_deficiencies_fail_before_restore(pg, mutation, message):
+    state = target_state() | mutation
+    with pytest.raises(FilterError, match=message):
+        pg.validate_target(pg.archive_info(TOC, SCHEMA), state, 'pg_restore (PostgreSQL) 15.7', 'hub')
+
+
+def test_hub_requires_hstore_even_if_archive_omits_extension(pg):
+    with pytest.raises(FilterError, match='hstore'):
+        pg.validate_target(
+            pg.archive_info(TOC.replace('2; 3079 123 EXTENSION - hstore\n', ''), ''),
+            target_state() | {'extensions': {}},
+            'pg_restore (PostgreSQL) 15.7',
+            'hub',
+        )
+
+
+@pytest.mark.parametrize('dump,restore,target', [(16, 15, 16), (15, 15, 16), (16, 16, 15)])
+def test_incompatible_clients_and_downgrades_are_rejected(pg, dump, restore, target):
+    archive = pg.archive_info(TOC.replace('pg_dump version: 15', f'pg_dump version: {dump}'), SCHEMA)
+    with pytest.raises(FilterError, match='version|client|downgrade'):
+        pg.validate_target(archive, target_state() | {'version': target * 10000}, f'pg_restore (PostgreSQL) {restore}.1', 'hub')
+
+
+def test_compatible_target_is_accepted(pg):
+    assert pg.validate_target(pg.archive_info(TOC, SCHEMA), target_state(), 'pg_restore (PostgreSQL) 15.7', 'hub')
+
+
+def test_writability_probe_quotes_application_schemas_and_rolls_back(pg):
+    archive = pg.archive_info(TOC, SCHEMA + 'CREATE TABLE public.app (id integer);\nCREATE TABLE "tenant\'s schema".app (id integer);')
+    sql = pg.write_probe(archive)
+    assert sql.startswith('BEGIN;') and sql.endswith('ROLLBACK;')
+    assert '"tenant\'s schema".' in sql
+    assert 'INSERT INTO' in sql
+
+
+def test_extension_only_schemas_do_not_need_application_create_privilege(pg):
+    archive = pg.archive_info(
+        TOC.replace('SCHEMA - public', 'SCHEMA - extensions'),
+        '''-- TOC entry 1 (class 2615 OID 2200)
+CREATE SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS hstore WITH SCHEMA extensions;
+CREATE TABLE public.app (id integer);''',
+    )
+    state = target_state() | {
+        'extensions': {'hstore': 'extensions'},
+        'schemas': {'public': {'usage': True, 'create': True, 'owned': True}, 'extensions': {'usage': True, 'create': False, 'owned': False}},
+    }
+    assert pg.validate_target(archive, state, 'pg_restore (PostgreSQL) 15.7', 'hub')
+
+
+def test_missing_application_schema_requires_provisioning_or_archive_schema_ddl(pg):
+    archive = pg.archive_info(TOC, SCHEMA + 'CREATE TABLE other.app (id integer);')
+    with pytest.raises(FilterError, match='other'):
+        pg.validate_target(archive, target_state(), 'pg_restore (PostgreSQL) 15.7', 'hub')
+
+
+def test_archive_accepts_actual_pg_restore_indented_version_headers(pg):
+    toc = TOC.replace('; Dumped', ';     Dumped')
+    assert pg.archive_info(toc, SCHEMA)['source_major'] == 15
+
+
+def test_archive_schema_names_with_spaces_do_not_create_phantom_schemas(pg):
+    toc = TOC.replace('TABLE public app', 'TABLE custom schema app').replace('TABLE DATA public app', 'TABLE DATA custom schema app')
+    archive = pg.archive_info(toc, SCHEMA + 'CREATE TABLE "custom schema".app (id integer);')
+    assert archive['schemas'] == ['custom schema', 'public']
+
+
+def test_configuration_table_permissions_are_checked_before_restore(pg):
+    with pytest.raises(FilterError, match='configuration'):
+        pg.validate_target(
+            pg.archive_info(TOC, SCHEMA),
+            target_state() | {'extension_config_privileges': {'hstore': False}},
+            'pg_restore (PostgreSQL) 15.7',
+            'hub',
+        )
+
+
+def test_rpm_tls_queries_use_service_key_owner():
+    """Check the privilege contract sent to Ansible's task runner."""
+    import yaml
+
+    path = Path(__file__).parents[2] / 'roles/preflight/tasks/check_databases.yml'
+    tasks = yaml.safe_load(path.read_text())[0]['block']
+    queries = [task for task in tasks if 'community.postgresql.postgresql_query' in task]
+    assert len(queries) == 4
+    for component, user in [('controller', 'awx'), ('gateway', 'gateway'), ('hub', 'pulp'), ('EDA', 'eda')]:
+        task = next(task for task in queries if component.lower() in task['name'].lower())
+        assert task.get('become') is True, 'TLS query must run as private key owner'
+        assert task.get('become_user') == user
+
+
+def test_large_restore_lists_use_file_transfer_contract():
+    """Large Controller TOCs must cross the API as files, rather than argv."""
+    import yaml
+
+    path = Path(__file__).parents[2] / 'roles/postgresql/tasks/stage_restore_list.yml'
+    assert path.exists(), 'restore-list file transfer is missing'
+    tasks = yaml.safe_load(path.read_text())
+    operations = [task for block in tasks for task in block.get('block', [])]
+    assert any('kubernetes.core.k8s_cp' in task for task in operations)
+    assert not any('restore_toc' in task.get('kubernetes.core.k8s_exec', {}).get('command', '') for task in operations)
