@@ -1,0 +1,9 @@
+---
+bugfixes:
+  - >-
+    Guard rc access in until expressions for k8s_exec retry loops, so a
+    module-level failure (API server unreachable, pod or container not ready)
+    is retried instead of aborting with "object of type 'dict' has no
+    attribute 'rc'". Affects the hub gateway routability wait, the Pulp repair
+    fallback poll, and the gateway database reachability check.
+...

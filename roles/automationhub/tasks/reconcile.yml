@@ -59,7 +59,7 @@
   environment: "{{ automationhub_ocp_environment }}"
   register: _automationhub_envoy_check
   changed_when: false
-  until: _automationhub_envoy_check.rc == 0
+  until: (_automationhub_envoy_check.rc | default(1)) == 0
   retries: 5
   delay: 30
   when:
@@ -162,7 +162,7 @@
       changed_when: false
       no_log: "{{ not (disable_no_log | default(false) | bool) }}"
       until: >-
-        _automationhub_repair_curl_poll.rc == 0
+        (_automationhub_repair_curl_poll.rc | default(1)) == 0
         and (_automationhub_repair_curl_poll.stdout | from_json).state
             in ['completed', 'failed', 'canceled']
       retries: "{{ automationhub_pulp_repair_retries | default(120) }}"

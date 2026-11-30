@@ -121,7 +121,7 @@
         command: aap-gateway-manage check --database default
       changed_when: false
       register: _ocp_utils_gw_check
-      until: _ocp_utils_gw_check.rc == 0
+      until: (_ocp_utils_gw_check.rc | default(1)) == 0
       retries: 30
       delay: 10
       when:
