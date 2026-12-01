@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - ocp_utils, preflight - Wire the documented ``operator_namespace``, ``gateway_operator_deployment`` and ``controller_operator_deployment`` variables to the operator-scoped tasks so split-namespace clusters (for example operators in ``openshift-operators``) work, and fail with a clear message naming the deployment and namespace when an operator deployment is missing.
