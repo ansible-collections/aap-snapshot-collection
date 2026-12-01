@@ -67,8 +67,11 @@
         fail_msg: >-
           Lightspeed or MCP deployments were found in namespace
           '{{ ocp_utils_ocp_namespace }}', but no matching operator deployment was
-          found in namespace '{{ ocp_utils_operator_namespace }}'. Cannot safely
-          scale these workloads for import.
+          found in namespace '{{ ocp_utils_operator_namespace }}'
+          (looked for: {{ __ocp_utils_lightspeed_mcp_operator_deployments | join(', ') }}).
+          If the operators are installed in a different namespace, set
+          -e operator_namespace=<namespace>. Cannot safely scale these
+          workloads for import.
       when:
         - >-
           _ocp_utils_lightspeed_mcp_deployments

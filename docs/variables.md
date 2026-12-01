@@ -133,9 +133,10 @@ temp_pvc_size=10Gi
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `operator_namespace` | `{{ ocp_namespace }}` | Namespace of the operator deployments (also used for Lightspeed/MCP operators and the preflight version check). Set to `openshift-operators` for cluster-scoped installs |
 | `postgres_statefulset` | `aap-postgres-15` | StatefulSet name for PostgreSQL pod discovery |
-| `gateway_operator_deployment` | `aap-gateway-operator-controller-manager` | Gateway operator Deployment name |
-| `controller_operator_deployment` | `automation-controller-operator-controller-manager` | Controller operator Deployment name |
+| `gateway_operator_deployment` | `aap-gateway-operator-controller-manager` | Gateway operator Deployment name, looked up in `operator_namespace` |
+| `controller_operator_deployment` | `automation-controller-operator-controller-manager` | Controller operator Deployment name, looked up in `operator_namespace` |
 
 ### Timing Controls
 

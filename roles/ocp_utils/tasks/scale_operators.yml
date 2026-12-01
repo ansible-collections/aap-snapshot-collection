@@ -1,4 +1,30 @@
 ---
+- name: "Look up operator deployments"
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ item }}"
+    namespace: "{{ ocp_utils_operator_namespace }}"
+  loop:
+    - "{{ ocp_utils_gateway_operator_deployment }}"
+    - "{{ ocp_utils_controller_operator_deployment }}"
+  register: _ocp_utils_operator_lookup
+  environment: "{{ ocp_utils_ocp_environment }}"
+
+- name: "Require operator deployments to exist"
+  ansible.builtin.assert:
+    that: item.resources | length > 0
+    quiet: true
+    fail_msg: >-
+      Operator deployment '{{ item.item }}' was not found in namespace
+      '{{ ocp_utils_operator_namespace }}'. If the operators are installed in a
+      different namespace (for example openshift-operators), set
+      -e operator_namespace=<namespace>. Override deployment names with
+      gateway_operator_deployment / controller_operator_deployment.
+  loop: "{{ _ocp_utils_operator_lookup.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
 - name: "Scale gateway operator"
   kubernetes.core.k8s_scale:
     api_version: apps/v1
