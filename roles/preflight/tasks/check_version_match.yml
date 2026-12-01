@@ -16,11 +16,52 @@
           - "operators.coreos.com/ansible-automation-platform-operator.{{ preflight_operator_namespace }}"
       register: _preflight_aap_csv
 
+    - name: Get AAP operator Subscription (fallback for CSV lookup)
+      kubernetes.core.k8s_info:
+        api_version: operators.coreos.com/v1alpha1
+        kind: Subscription
+        namespace: "{{ preflight_operator_namespace }}"
+        label_selectors:
+          - "operators.coreos.com/ansible-automation-platform-operator.{{ preflight_operator_namespace }}"
+      register: _preflight_aap_subscription
+      when: _preflight_aap_csv.resources | length == 0
+
+    - name: Get AAP operator CSV named by the Subscription
+      kubernetes.core.k8s_info:
+        api_version: operators.coreos.com/v1alpha1
+        kind: ClusterServiceVersion
+        namespace: "{{ preflight_operator_namespace }}"
+        name: "{{ _preflight_aap_subscription.resources[0].status.installedCSV }}"
+      register: _preflight_aap_csv_from_sub
+      when:
+        - _preflight_aap_subscription is not skipped
+        - _preflight_aap_subscription.resources | length > 0
+        - _preflight_aap_subscription.resources[0].status.installedCSV | default('') | length > 0
+
+    - name: Select resolved AAP operator CSV
+      ansible.builtin.set_fact:
+        _preflight_resolved_csv: >-
+          {{ (_preflight_aap_csv.resources
+              + (_preflight_aap_csv_from_sub.resources | default([]))) | first | default({}) }}
+
+    - name: Fail if the AAP operator CSV cannot be resolved
+      ansible.builtin.fail:
+        msg: >-
+          Could not determine the installed AAP operator version: no
+          ClusterServiceVersion (or Subscription with an installed CSV) was found
+          in namespace '{{ preflight_operator_namespace }}'. If the operator is
+          cluster-scoped, set operator_namespace (e.g. openshift-operators).
+          Refusing to skip the artifact/target version check.
+      when: _preflight_resolved_csv.spec.version | default('') | length == 0
+
     - name: Extract operator major.minor version
       ansible.builtin.set_fact:
         _preflight_target_aap_version: >-
-          {{ _preflight_aap_csv.resources[0].spec.version | regex_replace('\+.*$', '') | regex_replace('\.\d+$', '') }}
-      when: _preflight_aap_csv.resources | length > 0
+          {{ _preflight_resolved_csv.spec.version | regex_replace('\+.*$', '') | regex_replace('\.\d+$', '') }}
+
+    - name: Report target AAP version
+      ansible.builtin.debug:
+        msg: "Target AAP operator version {{ _preflight_target_aap_version }} (artifact: {{ artifact_manifest.aap_version }})"
 
     - name: Fail if target AAP version does not match artifact
       ansible.builtin.fail:
@@ -30,7 +71,5 @@
           Cross-version database restores cause migration failures.
           Export a new artifact from a {{ _preflight_target_aap_version }} source,
           or deploy a {{ artifact_manifest.aap_version }} operator on the target.
-      when:
-        - _preflight_target_aap_version is defined
-        - _preflight_target_aap_version != artifact_manifest.aap_version
+      when: _preflight_target_aap_version != artifact_manifest.aap_version
 ...

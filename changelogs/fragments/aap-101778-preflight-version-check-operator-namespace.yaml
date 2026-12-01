@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - preflight - Look up the AAP operator CSV in ``operator_namespace`` (falling back to the Subscription's installed CSV) and fail instead of silently skipping the artifact/target version check when the CSV cannot be resolved.
