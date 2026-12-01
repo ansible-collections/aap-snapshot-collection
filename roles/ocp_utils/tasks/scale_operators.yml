@@ -8,6 +8,8 @@
   loop:
     - "{{ ocp_utils_gateway_operator_deployment }}"
     - "{{ ocp_utils_controller_operator_deployment }}"
+  loop_control:
+    label: "{{ item }}"
   register: _ocp_utils_operator_lookup
   environment: "{{ ocp_utils_ocp_environment }}"
 
