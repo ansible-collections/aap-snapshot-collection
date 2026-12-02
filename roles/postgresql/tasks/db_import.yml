@@ -36,6 +36,8 @@
           - "{{ postgresql_restore_source }}"
         env:
           PGPASSWORD: "{{ postgresql_auth_settings.default.PASSWORD }}"
+          # The strict error classifier matches pg_restore's English messages.
+          LC_ALL: C
       # Only a fully classified inherited-partition cleanup error is allowed.
       register: _postgresql_restore_result
       failed_when: _postgresql_restore_result | ansible.aap_snapshot.postgresql_restore_failed
@@ -67,7 +69,7 @@
         pod: '{{ ocp_utils_temp_pod_name }}'
         container: postgres
         command: >-
-          sh -c 'PGPASSWORD="$1" pg_restore --clean --if-exists --no-owner
+          sh -c 'LC_ALL=C PGPASSWORD="$1" pg_restore --clean --if-exists --no-owner
           -h {{ postgresql_auth_settings.default.HOST }}
           -p {{ postgresql_auth_settings.default.PORT }}
           -U {{ postgresql_auth_settings.default.USER }}
