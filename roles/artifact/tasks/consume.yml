@@ -233,6 +233,12 @@
   when: aap_platform == 'operator'
   environment: "{{ artifact_ocp_environment }}"
   block:
+    # Recovery must not run for failures that happened before anything was
+    # quiesced - otherwise it scales up and un-idles an untouched target.
+    - name: Reset OCP import recovery state
+      ansible.builtin.set_fact:
+        _artifact_import_downtime_started: false
+
     # --- Pre-import checks ---
     - name: Validate target version matches artifact
       ansible.builtin.include_role:
@@ -315,6 +321,10 @@
         tasks_from: transfer_artifact.yml
       vars:
         artifact_path: "{{ _preflight_resolved_artifact | default(artifact_file) }}"
+
+    - name: Record start of import downtime for recovery
+      ansible.builtin.set_fact:
+        _artifact_import_downtime_started: true
 
     - name: Scale Lightspeed and MCP workloads down before import
       ansible.builtin.include_role:
@@ -544,12 +554,16 @@
         _artifact_import_succeeded: true
 
   rescue:
+    # Each recovery step reverses a quiesce step. If downtime never started
+    # there is nothing to reverse, and running these would scale up and
+    # un-idle a target the failed import never touched.
     - name: Scale operators back up (recovery)
       ansible.builtin.include_role:
         name: ansible.aap_snapshot.ocp_utils
         tasks_from: scale_operators.yml
       vars:
         ocp_operator_replicas: 1
+      when: _artifact_import_downtime_started | default(false) | bool
 
     - name: Resume AAP (recovery)
       ansible.builtin.include_role:
@@ -557,6 +571,7 @@
         tasks_from: idle_aap.yml
       vars:
         ocp_idle_aap: false
+      when: _artifact_import_downtime_started | default(false) | bool
 
     - name: Restore Lightspeed and MCP workloads after failed import
       ansible.builtin.include_role:
@@ -564,13 +579,17 @@
         tasks_from: scale_lightspeed_mcp.yml
       vars:
         ocp_utils_lightspeed_mcp_scale_down: false
+      when: _artifact_import_downtime_started | default(false) | bool
 
     - name: Report import failure
       ansible.builtin.fail:
         msg: >-
-          Import failed. Operators and AAP have been restored.
+          Import failed.
+          {{ (_artifact_import_downtime_started | default(false) | bool)
+             | ternary('Operators and AAP have been restored.',
+                       'Downtime had not started; the target was left untouched.') }}
           Failed task: {{ ansible_failed_task.name | default('unknown') }}.
-          Error: {{ ansible_failed_result.msg | default(ansible_failed_result | to_nice_json) }}
+          Review the failed task; database output is protected by no_log.
 
   always:
     - name: Remove temporary migration resources
