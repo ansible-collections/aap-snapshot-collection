@@ -309,6 +309,11 @@
       loop_control:
         label: "{{ item }}"
 
+    - name: Resolve all target database connections and CA Secrets
+      ansible.builtin.include_role:
+        name: ansible.aap_snapshot.postgresql
+        tasks_from: prepare_ocp_import.yml
+
     # --- Stage artifact while AAP is still running ---
     - name: Create temporary migration resources
       ansible.builtin.include_role:
@@ -321,6 +326,22 @@
         tasks_from: transfer_artifact.yml
       vars:
         artifact_path: "{{ _preflight_resolved_artifact | default(artifact_file) }}"
+
+    # Every prerequisite is checked from the migration pod itself while AAP is
+    # still serving, so a target that cannot accept the restore fails here
+    # rather than after downtime has begun.
+    - name: Validate each database from migration pod before downtime
+      ansible.builtin.include_role:
+        name: ansible.aap_snapshot.postgresql
+        tasks_from: preflight_ocp_component.yml
+      vars:
+        postgresql_component_name: "{{ _artifact_db_component }}"
+        _postgresql_ocp_archive_path: "/tmp/migration/artifact/{{ _artifact_db_component }}/{{ _artifact_db_component }}.pgc"
+        _postgresql_ocp_restore_list_path: "/tmp/migration/{{ _artifact_db_component }}.restore.list"
+      loop: "{{ _artifact_import_components }}"
+      loop_control:
+        loop_var: _artifact_db_component
+        label: "{{ _artifact_db_component }}"
 
     - name: Record start of import downtime for recovery
       ansible.builtin.set_fact:

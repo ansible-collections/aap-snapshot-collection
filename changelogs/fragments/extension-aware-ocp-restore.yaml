@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - Validate each OCP target database from the migration pod before downtime, checking connectivity, server version, extensions, object ownership, schema privileges, and writability while AAP is still running.
+bugfixes:
+  - Restore OCP databases with target identities while preserving provisioned extensions, including schemas with spaced owner names, and omitting source ownership and grants.
+  - Stop replaying extension DDL during restore, which managed PostgreSQL services reject because they do not grant extension creation to the database owner.
+...
