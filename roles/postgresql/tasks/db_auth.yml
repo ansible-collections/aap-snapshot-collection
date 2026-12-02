@@ -33,14 +33,21 @@
       register: _postgresql_dump_result
 
     - name: Set db settings
-      # _postgresql_dump_result.stdout is the printed repr of a Python dict
+      # `_postgresql_dump_result.stdout` is the printed repr of a Python dict
       # (e.g. "{'default': {'HOST': 'x', ...}}"), not JSON -- single-quoted
       # strings, bare True/False. `from_yaml` (YAML 1.1 accepts True/False as
       # booleans and single-quoted flow-mapping syntax) parses this into a
       # real dict so `.default.NAME/.HOST/.USER/...` resolve correctly
       # downstream, instead of leaving it as an unparsed string.
+      # Only the line holding the dict repr is parsed: on Django >= 5.2,
+      # `shell -c` without `--no-imports` first prints an automatic-imports
+      # banner that would break a whole-stdout parse (mirrors the line scan
+      # in the aap_component_info module's DB credential discovery).
       ansible.builtin.set_fact:
-        postgresql_auth_settings: "{{ (_postgresql_dump_result.stdout | trim) | from_yaml }}"
+        postgresql_auth_settings: >-
+          {{ (_postgresql_dump_result.stdout_lines
+              | select('match', '\{')
+              | list | last) | from_yaml }}
       no_log: "{{ __postgresql_no_log }}"
 
 - name: OCP - Get DB credentials from K8s secret

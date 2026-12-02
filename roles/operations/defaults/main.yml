@@ -11,7 +11,15 @@ operations_aap_instance_name: >-
 operations_gateway_admin_user: "admin"
 operations_validate_certs: false
 
-_operations_manage_shell_args: "--no-imports"
+# Shell arguments for `manage_cmd shell -c` invocations. "--no-imports" is only
+# accepted by Django >= 5.2 (older versions reject it with "unrecognized
+# arguments"), so the default must stay empty. get_version.yml,
+# detect_django_version_ocp.yml and cleanup_vestigial_objects_systemd.yml set
+# the real value per component after detecting the Django version. Consumers
+# that parse command output must tolerate the Django >= 5.2 automatic-imports
+# banner for the case where the flag could not be applied (see the
+# line-selecting parse in postgresql/tasks/db_auth.yml).
+_operations_manage_shell_args: ""
 
 # Selects roles/operations/tasks/recreate_containers_{backend}.yml on containerized
 # secret rotation. Only "systemd" exists today; a "quadlet" backend can be added

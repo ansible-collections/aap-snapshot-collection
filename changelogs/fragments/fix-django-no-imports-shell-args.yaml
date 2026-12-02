@@ -1,0 +1,4 @@
+---
+bugfixes:
+  - Fix containerized and OCP export failing on the "Get installed version" task for AAP installations running Django < 5.2 (e.g. AAP 2.6), where ``awx-manage shell`` rejects the ``--no-imports`` argument ("error: unrecognized arguments"). ``--no-imports`` is only supported on Django >= 5.2, so it is no longer hardcoded: the Django version is now detected without the flag for every component (previously only gateway), and the argument is only applied when Django >= 5.2 is detected. The detection threshold was also corrected from Django 5 to 5.2, since Django 5.0/5.1 do not accept the argument either. The ``_operations_manage_shell_args`` role default is now empty instead of ``--no-imports``, and containerized DB credential discovery only parses the dict line from the command output so the Django >= 5.2 automatic-imports banner cannot break it (https://github.com/ansible-collections/aap-snapshot-collection/issues/190).
+...

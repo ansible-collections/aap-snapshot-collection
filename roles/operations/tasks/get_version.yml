@@ -43,7 +43,7 @@
         pod: "{{ _component_pod_name }}"
         container: "{{ _component_container_name }}"
         command: >-
-          {{ _operations_current_component.manage_cmd }} shell --no-imports -c
+          {{ _operations_current_component.manage_cmd }} shell -c
           "from importlib.metadata import version; print(version('{{ _operations_current_component.python_package }}'))"
       register: _operations_result
       changed_when: false
@@ -83,24 +83,25 @@
         - _operations_current_component.has_aap_version | bool
         - _operations_aap_version_file.rc != 0
 
-    - name: Detect Django major version
+    - name: Detect Django version
       kubernetes.core.k8s_exec:
         namespace: "{{ operations_ocp_namespace }}"
         pod: "{{ _component_pod_name }}"
         container: "{{ _component_container_name }}"
         command: >-
-          {{ _operations_current_component.manage_cmd }} shell --no-imports -c
-          "import django; print(django.VERSION[0])"
+          {{ _operations_current_component.manage_cmd }} shell -c
+          "import django; print(django.get_version())"
       register: _operations_django_version_result
       changed_when: false
-      when: _operations_current_component.has_aap_version | bool
+      failed_when: false
 
-    - name: Set manage shell args for Django 5.x compatibility
+    - name: Set manage shell args for Django 5.2 compatibility
       ansible.builtin.set_fact:
-        _operations_manage_shell_args: "{{ '--no-imports' if (_operations_django_version_result.stdout_lines | last | trim | int) >= 5 else '' }}"
-      delegate_facts: true
-      delegate_to: localhost
-      when: _operations_current_component.has_aap_version | bool
+        _operations_manage_shell_args: >-
+          {{ '--no-imports'
+             if ((_operations_django_version_result.stdout_lines | default(['0']) | last | trim)
+                 is version('5.2', '>='))
+             else '' }}
 
 - name: "Gather version (containerized)"
   when: aap_platform == 'containerized'
@@ -109,7 +110,7 @@
       containers.podman.podman_container_exec:
         name: "{{ _operations_current_component.container_name }}"
         command: >-
-          {{ _operations_current_component.manage_cmd }} shell --no-imports -c
+          {{ _operations_current_component.manage_cmd }} shell -c
           "from importlib.metadata import version; print(version('{{ _operations_current_component.python_package }}'))"
       changed_when: false
       register: _operations_result
@@ -149,20 +150,21 @@
         - _operations_aap_version_file.rc != 0
         - hostvars['localhost']['_' + component_name + '_version'] is defined
 
-    - name: Detect Django major version
+    - name: Detect Django version
       containers.podman.podman_container_exec:
         name: "{{ _operations_current_component.container_name }}"
         command: >-
-          {{ _operations_current_component.manage_cmd }} shell --no-imports -c
-          "import django; print(django.VERSION[0])"
+          {{ _operations_current_component.manage_cmd }} shell -c
+          "import django; print(django.get_version())"
       changed_when: false
+      failed_when: false
       register: _operations_django_version_result
-      when: _operations_current_component.has_aap_version | bool
 
-    - name: Set manage shell args for Django 5.x compatibility
+    - name: Set manage shell args for Django 5.2 compatibility
       ansible.builtin.set_fact:
-        _operations_manage_shell_args: "{{ '--no-imports' if (_operations_django_version_result.stdout_lines | last | trim | int) >= 5 else '' }}"
-      delegate_facts: true
-      delegate_to: localhost
-      when: _operations_current_component.has_aap_version | bool
+        _operations_manage_shell_args: >-
+          {{ '--no-imports'
+             if ((_operations_django_version_result.stdout_lines | default(['0']) | last | trim)
+                 is version('5.2', '>='))
+             else '' }}
 ...

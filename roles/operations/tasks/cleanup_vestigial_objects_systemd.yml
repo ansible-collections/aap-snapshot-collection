@@ -85,7 +85,7 @@
       - aap-gateway-manage
       - shell
       - -c
-      - "import django; print(django.VERSION[0])"
+      - "import django; print(django.get_version())"
   register: _operations_gw_django_version_result
   changed_when: false
   failed_when: false
@@ -94,11 +94,12 @@
     - _operations_gateway_image is defined
     - _operations_gateway_settings_src is defined
 
-- name: Set manage shell args for Django 5.x compatibility
+- name: Set manage shell args for Django 5.2 compatibility
   ansible.builtin.set_fact:
     _operations_manage_shell_args: >-
       {{ '--no-imports'
-         if (_operations_gw_django_version_result.stdout | default('4') | trim | int) >= 5
+         if ((_operations_gw_django_version_result.stdout_lines | default(['0']) | last | trim)
+             is version('5.2', '>='))
          else '' }}
   when:
     - component_name == 'gateway'
