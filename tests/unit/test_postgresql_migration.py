@@ -366,7 +366,9 @@ def test_archive_accepts_actual_pg_restore_indented_version_headers(pg):
 def test_archive_schema_names_with_spaces_do_not_create_phantom_schemas(pg):
     toc = TOC.replace('TABLE public app', 'TABLE custom schema app').replace('TABLE DATA public app', 'TABLE DATA custom schema app')
     archive = pg.archive_info(toc, SCHEMA + 'CREATE TABLE "custom schema".app (id integer);')
-    assert archive['schemas'] == ['custom schema', 'public']
+    # Extension configuration-table data alone does not require CREATE on
+    # the extension's schema, so public is absent with no application DDL there.
+    assert archive['schemas'] == ['custom schema']
 
 
 def test_configuration_table_permissions_are_checked_before_restore(pg):
@@ -403,3 +405,29 @@ def test_large_restore_lists_use_file_transfer_contract():
     operations = [task for block in tasks for task in block.get('block', [])]
     assert any('kubernetes.core.k8s_cp' in task for task in operations)
     assert not any('restore_toc' in task.get('kubernetes.core.k8s_exec', {}).get('command', '') for task in operations)
+
+
+def test_extension_schema_config_data_needs_only_insert_not_create(pg):
+    """Restoring extension table data must not demand CREATE on the extension schema."""
+    toc = TOC.replace('SCHEMA - public source', 'SCHEMA - ext source').replace('TABLE DATA public extension_config source', 'TABLE DATA ext extension_config source')
+    schema = '-- TOC entry 1 (class 2615 OID 2200)\nCREATE SCHEMA ext;\nCREATE EXTENSION IF NOT EXISTS hstore WITH SCHEMA ext;'
+    archive = pg.archive_info(toc, schema)
+    assert archive['schemas'] == ['public']
+    state = target_state() | {
+        'extensions': {'hstore': 'ext'},
+        'schemas': {
+            'public': {'usage': True, 'create': True, 'owned': True},
+            'ext': {'usage': True, 'create': False, 'owned': False},
+        },
+    }
+    assert pg.validate_target(archive, state, 'pg_restore (PostgreSQL) 15.7', 'hub')
+
+
+def test_prerequisite_failures_strip_terminal_control_sequences(pg):
+    """Archive-derived names must not carry escape sequences into failure messages."""
+    archive = pg.archive_info(TOC, SCHEMA + 'CREATE TABLE "sch\x1bema".app (id integer);')
+    with pytest.raises(FilterError) as excinfo:
+        pg.validate_target(archive, target_state(), 'pg_restore (PostgreSQL) 15.7', 'hub')
+    message = str(excinfo.value)
+    assert '\x1b' not in message
+    assert 'sch?ema' in message

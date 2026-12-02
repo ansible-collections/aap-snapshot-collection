@@ -35,6 +35,11 @@ def _identifier(value):
     return value[1:-1].replace('""', '"') if value.startswith('"') else value
 
 
+def _safe(value):
+    """Strip control characters so archive-derived names cannot forge terminal output."""
+    return re.sub(r'[\x00-\x1f\x7f-\x9f]', '?', str(value))
+
+
 def _reference(spec, component):
     if component in ('gateway', 'eda'):
         return (spec.get('database') or {}).get('database_secret', '')
@@ -169,11 +174,17 @@ def archive_info(toc, schema_sql):
     # are not quoted and may themselves contain whitespace.
     known_schemas = application_schemas | set(extensions.values()) | {'public'}
     for line in toc.splitlines():
-        match = re.match(r'^\d+; \d+ \d+ (?:TABLE DATA|TABLE|SEQUENCE|FUNCTION|TYPE) (.+)', line)
+        match = re.match(r'^\d+; \d+ \d+ (TABLE DATA|TABLE|SEQUENCE|FUNCTION|TYPE) (.+)', line)
         if match:
             for schema in sorted(known_schemas, key=len, reverse=True):
-                if match[1].startswith(schema + ' '):
-                    application_schemas.add(schema)
+                if match[2].startswith(schema + ' '):
+                    # TABLE DATA alone in an extension's schema is
+                    # configuration-table data, which needs INSERT, not
+                    # CREATE, on the administrator-owned schema. DDL entries
+                    # still require CREATE, so shared schemas like public
+                    # keep their privilege check.
+                    if not (match[1] == 'TABLE DATA' and schema in schemas):
+                        application_schemas.add(schema)
                     break
     restored_schemas = [_identifier(match[1]) for match in re.finditer(r'CREATE SCHEMA (' + _IDENT + r');', schema_sql)]
     return dict(
@@ -204,18 +215,18 @@ def validate_target(archive, state, restore_version, component):
         if rights is None and schema in archive['restored_schemas']:
             continue
         if not rights or not rights['usage'] or not rights['create']:
-            raise AnsibleFilterError('Provision target schema with USAGE and CREATE privileges: ' + schema)
+            raise AnsibleFilterError('Provision target schema with USAGE and CREATE privileges: ' + _safe(schema))
     for schema in archive['restored_schemas']:
         if schema in state.get('schemas', {}) and not state['schemas'][schema]['owned']:
-            raise AnsibleFilterError('Target schema ownership is required for cleanup: ' + schema)
+            raise AnsibleFilterError('Target schema ownership is required for cleanup: ' + _safe(schema))
     required = dict(archive['extensions'])
     if component == 'hub' and 'hstore' not in required:
         required['hstore'] = 'public'
     for extension, schema in required.items():
         if not state.get('extension_config_privileges', {}).get(extension, True):
-            raise AnsibleFilterError('Target extension configuration tables require INSERT privilege: ' + extension)
+            raise AnsibleFilterError('Target extension configuration tables require INSERT privilege: ' + _safe(extension))
         if state.get('extensions', {}).get(extension) != schema:
-            raise AnsibleFilterError('Provision target extension {} in schema {} before import'.format(extension, schema))
+            raise AnsibleFilterError('Provision target extension {} in schema {} before import'.format(_safe(extension), _safe(schema)))
     return True
 
 
