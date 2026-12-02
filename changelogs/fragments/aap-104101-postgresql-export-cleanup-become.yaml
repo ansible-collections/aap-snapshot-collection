@@ -1,0 +1,4 @@
+---
+bugfixes:
+  - Fix RPM PostgreSQL export cleanup when the export directory and database dump are owned by a component service user.
+...
