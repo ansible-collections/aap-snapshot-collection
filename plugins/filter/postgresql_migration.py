@@ -16,6 +16,8 @@ __metaclass__ = type
 
 import re
 
+from ansible.errors import AnsibleFilterError
+
 _IDENT = r'(?:"(?:[^"\n]|"")+"|[a-zA-Z_][a-zA-Z_0-9$]*)'
 
 
@@ -52,8 +54,29 @@ def restore_failed(result):
     return not (count > 0 and summaries == [str(count)] and not remaining.strip())
 
 
+def _major(version):
+    match = re.search(r'(?:PostgreSQL\)?\s+)?(\d+)(?:\.\d+)?', str(version))
+    if not match or int(match[1]) < 10:
+        raise AnsibleFilterError('Cannot determine a supported PostgreSQL version (10 or newer required)')
+    return int(match[1])
+
+
+def validate_dump_client(server_version, client_version):
+    """Refuse to dump when the client predates the server, naming the remedy."""
+    server = _major(server_version)
+    client = _major(client_version)
+    if client < server:
+        raise AnsibleFilterError(
+            'PostgreSQL dump client {0} is older than the source server {1}. '
+            'pg_dump refuses to dump from a newer server. Override '
+            'postgresql_temp_container_image with a client image of version {1} or newer.'.format(client, server)
+        )
+    return True
+
+
 class FilterModule:
     def filters(self):
         return {
             'postgresql_restore_failed': restore_failed,
+            'postgresql_validate_dump_client': validate_dump_client,
         }
