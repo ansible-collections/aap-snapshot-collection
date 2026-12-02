@@ -35,7 +35,10 @@
           - -d
           - "{{ postgresql_auth_settings.default.NAME | ansible.aap_snapshot.postgresql_dbname }}"
           - "{{ postgresql_restore_source }}"
-        env: "{{ postgresql_auth_settings.default.OPTIONS | default({}) | ansible.aap_snapshot.postgresql_ssl_environment | combine({'LC_ALL': 'C', 'PGPASSWORD': postgresql_auth_settings.default.PASSWORD}) }}"
+        # TLS file options in Django OPTIONS are paths inside the component
+        # container, which the throwaway client container does not mount;
+        # only the sslmode travels to the restore client.
+        env: "{{ postgresql_auth_settings.default.OPTIONS | default({}) | dict2items | selectattr('key', 'equalto', 'sslmode') | items2dict | ansible.aap_snapshot.postgresql_ssl_environment | combine({'LC_ALL': 'C', 'PGPASSWORD': postgresql_auth_settings.default.PASSWORD}) }}"
       # Only a fully classified inherited-partition cleanup error is allowed.
       register: _postgresql_restore_result
       failed_when: _postgresql_restore_result | ansible.aap_snapshot.postgresql_restore_failed
