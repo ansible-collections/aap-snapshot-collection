@@ -50,6 +50,10 @@ All target connections are cached before AAP is idled.
 RPM discovery propagates `sslmode`, root CA, and optional client certificate
 and key independently into preflight, version queries, and export.
 
+Containerized restores honor `sslmode` only. File-based TLS options
+(`sslrootcert`, `sslcert`, `sslkey`) reference paths inside the component
+container, which the temporary restore client container does not mount.
+
 On OCP the database Secret's `sslmode` is passed into the temporary client.
 For `verify-full`, use the database endpoint hostname that matches its
 certificate and place the applicable AWS CA bundle in a Secret in the AAP
