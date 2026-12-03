@@ -25,6 +25,16 @@
     - aap_platform == 'operator'
     - inventory_hostname == 'localhost'
 
+# Must run after CR discovery: check_aap_cr.yml resolves the selected instance
+# name (preflight_aap_instance_name / ocp_utils_aap_instance_name), which the
+# secret mapping and Deployment name filter depend on.
+- name: Check for externally managed secrets on OCP target
+  ansible.builtin.include_tasks: check_ocp_external_secrets.yml
+  when:
+    - _snapshot_operation | default('') == 'import'
+    - aap_platform == 'operator'
+    - inventory_hostname == 'localhost'
+
 - name: Check component services
   ansible.builtin.include_tasks: check_services.yml
 

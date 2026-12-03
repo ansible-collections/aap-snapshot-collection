@@ -457,7 +457,9 @@
       loop_control:
         label: "{{ item.secret_name }}"
       no_log: "{{ not (disable_no_log | default(false) | bool) }}"
-      when: artifact_secrets[item.artifact_key] is defined
+      when:
+        - ocp_apply_artifact_secrets | default(true) | bool
+        - artifact_secrets[item.artifact_key] is defined
 
     - name: Restart gateway pod to pick up restored encryption secret
       kubernetes.core.k8s:
@@ -513,7 +515,9 @@
       loop_control:
         label: "{{ item.secret_name }}"
       no_log: "{{ not (disable_no_log | default(false) | bool) }}"
-      when: artifact_secrets[item.artifact_key] is defined
+      when:
+        - ocp_apply_artifact_secrets | default(true) | bool
+        - artifact_secrets[item.artifact_key] is defined
 
     # --- Reconcile remaining components ---
     - name: Reconcile controller
