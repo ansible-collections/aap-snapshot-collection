@@ -1,0 +1,4 @@
+---
+bugfixes:
+  - Run the gateway vestigial object cleanup on every containerized import. Previously it only ran when a podman secret update reported a change, so re-importing onto an already-imported host silently skipped the cleanup and left stale Route, HTTPPort, and ServiceNode rows in the restored database.
+...
