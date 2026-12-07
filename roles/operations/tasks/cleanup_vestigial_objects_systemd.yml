@@ -9,8 +9,11 @@
 # For gateway, an ephemeral init container is also run to delete vestigial API
 # objects (HTTPPort, Route, ServiceNode) from the restored database before the
 # installer re-run takes ownership of the services. This runs on every import
-# regardless of secret drift, because the database restore always reintroduces
-# stale rows even when the podman secrets already match the artifact.
+# that includes the gateway component, regardless of secret drift, because the
+# database restore always reintroduces stale rows even when the podman secrets
+# already match the artifact. The cleanup task is additionally gated on the
+# artifact manifest so a partial artifact never triggers it against a live
+# database that was not restored.
 - name: Gather user home directory
   ansible.builtin.setup:
     filter:
@@ -146,6 +149,11 @@
          + ['-c', _gateway_cleanup_script] }}
   when:
     - component_name == 'gateway'
+    # Only clean a database this import actually restored. On a partial
+    # artifact (gateway not among the manifest components) the live gateway
+    # database is never replaced, so deleting its objects would destroy
+    # live routing data.
+    - component_name in (artifact_manifest.components | default([]) | map(attribute='name') | list)
     - _operations_gateway_image is defined
     - _operations_gateway_settings_src is defined
   no_log: "{{ not (disable_no_log | default(false) | bool) }}"
