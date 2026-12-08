@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - Apply Black formatting to Python files checked by the pre-push hooks.
