@@ -22,9 +22,11 @@ def test_skipped_content_metadata_condition(public_toggle, detector_skip, should
     tasks = yaml.safe_load(_EXPORT_TASKS_PATH.read_text())
     metadata_task = next(task for task in tasks if task["name"] == "Record skipped Hub content export for artifact reports")
     condition = " ".join(metadata_task["when"].split())
-    assert condition == (
-        "(not (automationhub_export_hub_content | default(true) | bool)) "
-        "or (_automationhub_skip_hub_content_export | default(false) | bool)"
+    assert condition == "".join(
+        (
+            "(not (automationhub_export_hub_content | default(true) | bool)) ",
+            "or (_automationhub_skip_hub_content_export | default(false) | bool)",
+        )
     )
     assert ((not public_toggle) or detector_skip) is should_record
     if should_record:

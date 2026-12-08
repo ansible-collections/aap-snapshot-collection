@@ -176,11 +176,7 @@ def _validate_source_aap_cr(artifact_dir, source_topology):
         failures.append("OCP-source artifact is missing the aap_cr.yml checksum")
     else:
         with open(checksum_path, "r") as f:
-            checksum_entries = {
-                line.strip().split("  ", 1)[1]
-                for line in f
-                if "  " in line.strip()
-            }
+            checksum_entries = {line.strip().split("  ", 1)[1] for line in f if "  " in line.strip()}
         if "aap_cr.yml" not in checksum_entries:
             failures.append("aap_cr.yml is not listed in sha256sum.txt")
 
@@ -332,9 +328,13 @@ def main():
                 artifact_version = manifest.get("aap_version", "")
                 if artifact_version != target_version:
                     errors.append(
-                        f"Artifact from AAP {artifact_version} but target is "
-                        f"AAP {target_version}. Migrate to same version first, "
-                        f"then upgrade in place."
+                        "".join(
+                            (
+                                f"Artifact from AAP {artifact_version} but target is ",
+                                f"AAP {target_version}. Migrate to same version first, ",
+                                "then upgrade in place.",
+                            )
+                        )
                     )
 
     exists, _path = _check_file_exists(artifact_dir, "secrets.yml")
