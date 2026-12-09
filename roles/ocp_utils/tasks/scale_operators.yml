@@ -11,6 +11,7 @@
   loop_control:
     label: "{{ item }}"
   register: _ocp_utils_operator_lookup
+  no_log: "{{ __ocp_utils_no_log }}"
   environment: "{{ ocp_utils_ocp_environment }}"
 
 - name: "Require operator deployments to exist"
