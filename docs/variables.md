@@ -105,6 +105,30 @@ reference. Hub content is supported only on file-storage PVCs; set
 | `aap_cr_api_version` | `aap.ansible.com/v1alpha1` | API version for the AAP CR |
 | `postgresql_ocp_postgres_statefulset` | `{{ aap_instance_name }}-postgres-15` | Managed PostgreSQL StatefulSet name used to find the source pod during OCP export; when no running pod matches, export creates a temporary PostgreSQL client pod |
 
+### Secret Handling
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `ocp_apply_artifact_secrets` | `true` | When `false`, OCP import performs no Kubernetes Secret writes and the import summary reports this. Use on targets whose Secrets are reconciled from an external store (see below) |
+
+On managed targets, Secrets are reconciled from an external store (AWS Secrets
+Manager via external-secrets for AWS SaaS, Key Vault for Azure managed), so a
+patch made by the collection is overwritten or bypassed and the components
+start with keys that do not match the restored database.
+
+The contract:
+
+- Integration with the provider secret store is owned by SRE, not by this
+  collection. Before import, SRE must write the snapshot secret values (the
+  contents of the artifact's secrets file) to the provider store and let them
+  sync to the cluster.
+- Run the import with `-e ocp_apply_artifact_secrets=false`. The collection
+  then performs no secret writes.
+- With the default (`true`), preflight warns when it detects external secret
+  management: Secrets in the restore mapping owned by an `ExternalSecret`, or
+  AAP Deployments mounting Secrets Store CSI volumes. The warning does not
+  stop the import.
+
 ### Temporary Migration Resources
 
 During OCP import, a temporary PVC and PostgreSQL pod are created to perform

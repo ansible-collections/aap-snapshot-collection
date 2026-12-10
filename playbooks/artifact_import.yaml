@@ -106,6 +106,14 @@
             not included in the artifact (reason not recorded)
           {% endif %}
           {% endif %}
+          {% if aap_platform | default('') == 'operator' %}
+          Kubernetes Secrets:
+          {% if ocp_apply_artifact_secrets | default(true) | bool %}
+            artifact secret values were applied
+          {% else %}
+            no secret writes performed (ocp_apply_artifact_secrets=false); snapshot secret values must already be in the external secret store
+          {% endif %}
+          {% endif %}
       when: artifact_manifest is defined
 
     - name: Post-import advisory

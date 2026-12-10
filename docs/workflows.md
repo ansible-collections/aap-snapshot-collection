@@ -108,7 +108,9 @@ For each component listed in the artifact manifest:
    admin user. Uses `block/always` to guarantee `CREATEDB` privilege is
    revoked after restore regardless of success/failure
 3. **Update secrets** on the target:
-   - OCP: patches Kubernetes Secrets with artifact values
+   - OCP: patches Kubernetes Secrets with artifact values (skipped when
+     `ocp_apply_artifact_secrets: false`; see
+     [Secret Handling](variables.md#secret-handling))
    - Containerized: creates/updates podman secrets
 
 **Hub-specific:** After the hub database is restored, the hub file-storage
