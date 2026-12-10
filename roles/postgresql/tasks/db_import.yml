@@ -36,10 +36,11 @@
           - "{{ postgresql_restore_source }}"
         env:
           PGPASSWORD: "{{ postgresql_auth_settings.default.PASSWORD }}"
-      # pg_restore --clean itself only warns on "cannot drop inherited
-      # constraint" for partitioned tables - match OCP's leniency.
+      # Strict classifier: rc 0 with no errors, or rc 1 where every error is
+      # an inherited-partition "cannot drop inherited constraint" cleanup
+      # matching the "errors ignored on restore: N" summary. Anything else fails.
       register: _postgresql_restore_result
-      failed_when: _postgresql_restore_result.rc != 0 and 'FATAL' in (_postgresql_restore_result.stderr | default(''))
+      failed_when: _postgresql_restore_result | ansible.aap_snapshot.postgresql_restore_failed
       no_log: "{{ __postgresql_no_log }}"
       async: '{{ postgresql_restore_timeout }}'
       poll: 30
@@ -50,7 +51,9 @@
       ansible.builtin.fail:
         msg: >-
           Database restore failed for {{ postgresql_component_name }}: {{
-          ansible_failed_result.msg | default(ansible_failed_result | to_nice_json) }}
+          (_postgresql_restore_result | default({}) | ansible.aap_snapshot.postgresql_restore_error(postgresql_component_name))
+          if (not __postgresql_no_log and _postgresql_restore_result is defined)
+          else (ansible_failed_result.msg | default('restore output hidden by no_log; set disable_no_log=true to see it')) }}
   always:
     - name: Remove temp postgres client container
       ansible.builtin.include_tasks: remove_temp_container.yml
@@ -75,7 +78,15 @@
           -d {{ postgresql_auth_settings.default.NAME }} "$2"' sh
           {{ postgresql_auth_settings.default.PASSWORD | quote }}
           {{ ('/tmp/migration/artifact/' ~ postgresql_component_name ~ '/' ~ postgresql_component_name ~ '.pgc') | quote }}
-      failed_when: _postgresql_restore_result.rc != 0 and 'FATAL' in (_postgresql_restore_result.stderr | default(''))
+      failed_when: _postgresql_restore_result | ansible.aap_snapshot.postgresql_restore_failed
       no_log: "{{ __postgresql_no_log }}"
       register: _postgresql_restore_result
+  rescue:
+    - name: Re-raise OCP database restore failure
+      ansible.builtin.fail:
+        msg: >-
+          Database restore failed for {{ postgresql_component_name }}: {{
+          (_postgresql_restore_result | default({}) | ansible.aap_snapshot.postgresql_restore_error(postgresql_component_name))
+          if (not __postgresql_no_log and _postgresql_restore_result is defined)
+          else (ansible_failed_result.msg | default('restore output hidden by no_log; set disable_no_log=true to see it')) }}
 ...
