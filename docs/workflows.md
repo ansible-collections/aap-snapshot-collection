@@ -161,7 +161,7 @@ the imported data references infrastructure from the source environment.
    - `HTTPPort` objects
    - `ServiceNode` objects
    - `ServiceCluster` objects
-   - OCP only: `Route` objects from the OpenShift API
+   - `Route` objects
 4. **Remove resource server secret** - deletes the `aap-resource-server`
    Kubernetes Secret (OCP only) to force regeneration
 
