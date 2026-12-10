@@ -243,6 +243,7 @@ ansible-playbook ansible.aap_snapshot.artifact_verify \
 | `artifact_build_dir` | No | `$PWD/artifact` | Scratch directory used during artifact assembly (export) |
 | `artifact_file` | Import/Verify | - | Path to the artifact archive |
 | `ocp_namespace` | OCP | `aap` | OpenShift namespace |
+| `operator_namespace` | OCP | `ocp_namespace` | Namespace of the AAP operators; set to `openshift-operators` for cluster-scoped installs |
 | `aap_instance_name` | OCP | `aap` | AAP CR instance name |
 | `automationhub_export_hub_content` | No | `true` | Include Hub (Pulp) content in the export. Set to `false` for S3-compatible or Azure Blob targets and pre-populate their content separately; see [storage prerequisites](#automation-hub-content-storage). |
 | `automationhub_import_hub_content` | No | `true` | Restore Hub (Pulp) content on containerized targets. Set to `false` to skip content restoration. This does not bypass the [storage prerequisites](#automation-hub-content-storage) or enable S3-compatible or Azure Blob content import. |
