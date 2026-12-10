@@ -1,10 +1,42 @@
-# Copyright: (c) 2026, Ansible
+# -*- coding: utf-8 -*-
+# Copyright: (c) 2026, Red Hat, Inc.
 # GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
-"""Strict classification of pg_restore results."""
 
 from __future__ import absolute_import, division, print_function
 
 __metaclass__ = type
+
+DOCUMENTATION = r"""
+name: postgresql_restore_failed
+short_description: Strictly classify a pg_restore result as failed or not
+version_added: "1.0.0"
+description:
+  - Returns V(true) unless the registered pg_restore result is clean or fully accounted for.
+  - Return code 0 passes unless stderr contains error output.
+  - Return code 1 passes only when every error is an inherited-partition
+    C(cannot drop inherited constraint) cleanup and the
+    C(errors ignored on restore N) summary matches the number of such errors.
+  - Anything else fails.
+positional: _input
+options:
+  _input:
+    description: Registered task result containing C(rc) and C(stderr).
+    type: dict
+    required: true
+"""
+
+EXAMPLES = r"""
+- name: Fail on any unexpected pg_restore error
+  ansible.builtin.command: pg_restore --clean -d app dump.pgc
+  register: restore_result
+  failed_when: restore_result | ansible.aap_snapshot.postgresql_restore_failed
+"""
+
+RETURN = r"""
+_value:
+  description: V(true) if the restore should be treated as failed.
+  type: bool
+"""
 
 import re
 
@@ -26,14 +58,6 @@ def _identifier(value):
 
 
 def postgresql_restore_failed(result):
-    """Return True unless the pg_restore result is clean or fully accounted-for.
-
-    * rc 0 passes unless stderr contains error output.
-    * rc 1 passes only if every error is an inherited-partition constraint
-      cleanup (DROP CONSTRAINT) and the ``errors ignored on restore: N``
-      summary matches the number of such errors.
-    * Anything else (other rc, unknown errors, missing/mismatched summary) fails.
-    """
     rc = result.get('rc')
     stderr = result.get('stderr') or ''
     if rc == 0:
@@ -58,18 +82,6 @@ def postgresql_restore_failed(result):
     return not (count > 0 and summaries == [str(count)] and not remaining.strip())
 
 
-def postgresql_restore_error(result, component):
-    """Build a failure message naming the component and the real restore error."""
-    rc = result.get('rc')
-    stderr = (result.get('stderr') or '').strip()
-    msg = result.get('msg') or ''
-    detail = stderr or msg or 'no output captured'
-    return 'pg_restore for component %s failed (rc=%s): %s' % (component, rc, detail)
-
-
 class FilterModule(object):
     def filters(self):
-        return {
-            'postgresql_restore_failed': postgresql_restore_failed,
-            'postgresql_restore_error': postgresql_restore_error,
-        }
+        return {'postgresql_restore_failed': postgresql_restore_failed}

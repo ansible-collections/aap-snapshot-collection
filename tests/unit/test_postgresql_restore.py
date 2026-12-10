@@ -5,10 +5,16 @@ from pathlib import Path
 
 import pytest
 
-_path = Path(__file__).parents[2] / 'plugins/filter/postgresql_restore.py'
-_spec = importlib.util.spec_from_file_location('postgresql_restore', _path)
-pr = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(pr)
+def _load(name):
+    path = Path(__file__).parents[2] / 'plugins/filter' / (name + '.py')
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_failed = _load('postgresql_restore_failed')
+_error = _load('postgresql_restore_error')
 
 
 def _drop(table='job', constraint='job_fk', relation=None):
@@ -55,17 +61,18 @@ def _summary(n):
     (-9, '', True),
 ])
 def test_classifier(rc, stderr, failed):
-    assert pr.postgresql_restore_failed({'rc': rc, 'stderr': stderr}) is failed
+    assert _failed.postgresql_restore_failed({'rc': rc, 'stderr': stderr}) is failed
 
 
 def test_error_message_names_component_and_stderr():
-    msg = pr.postgresql_restore_error({'rc': 1, 'stderr': 'ERROR: extension "hstore" missing\n'}, 'hub')
+    msg = _error.postgresql_restore_error({'rc': 1, 'stderr': 'ERROR: extension "hstore" missing\n'}, 'hub')
     assert 'hub' in msg and 'extension "hstore" missing' in msg and 'rc=1' in msg
 
 
 def test_error_message_falls_back_to_msg():
-    assert 'timed out' in pr.postgresql_restore_error({'rc': None, 'msg': 'timed out'}, 'eda')
+    assert 'timed out' in _error.postgresql_restore_error({'rc': None, 'msg': 'timed out'}, 'eda')
 
 
-def test_filter_module_registers_filters():
-    assert set(pr.FilterModule().filters()) == {'postgresql_restore_failed', 'postgresql_restore_error'}
+def test_filter_modules_register_filters():
+    assert set(_failed.FilterModule().filters()) == {'postgresql_restore_failed'}
+    assert set(_error.FilterModule().filters()) == {'postgresql_restore_error'}
