@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+
 def _load(name):
     path = Path(__file__).parents[2] / 'plugins/filter' / (name + '.py')
     spec = importlib.util.spec_from_file_location(name, path)
