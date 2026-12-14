@@ -3,4 +3,5 @@
   ansible.builtin.file:
     path: "{{ postgresql_export_dir }}"
     state: absent
+  become: "{{ aap_platform | default('') == 'rpm' }}"
 ...
