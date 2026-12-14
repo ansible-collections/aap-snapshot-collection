@@ -1,0 +1,4 @@
+---
+bugfixes:
+  - Reject genuine database restore errors during import while allowing only fully identified inherited-partition constraint cleanup errors, instead of ignoring every non-``FATAL`` ``pg_restore`` error.
+...

@@ -36,10 +36,11 @@
           - "{{ postgresql_restore_source }}"
         env:
           PGPASSWORD: "{{ postgresql_auth_settings.default.PASSWORD }}"
-      # pg_restore --clean itself only warns on "cannot drop inherited
-      # constraint" for partitioned tables - match OCP's leniency.
+          # The strict error classifier matches pg_restore's English messages.
+          LC_ALL: C
+      # Only a fully classified inherited-partition cleanup error is allowed.
       register: _postgresql_restore_result
-      failed_when: _postgresql_restore_result.rc != 0 and 'FATAL' in (_postgresql_restore_result.stderr | default(''))
+      failed_when: _postgresql_restore_result | ansible.aap_snapshot.postgresql_restore_failed
       no_log: "{{ __postgresql_no_log }}"
       async: '{{ postgresql_restore_timeout }}'
       poll: 30
@@ -68,14 +69,14 @@
         pod: '{{ ocp_utils_temp_pod_name }}'
         container: postgres
         command: >-
-          sh -c 'PGPASSWORD="$1" pg_restore --clean --if-exists --no-owner
+          sh -c 'LC_ALL=C PGPASSWORD="$1" pg_restore --clean --if-exists --no-owner
           -h {{ postgresql_auth_settings.default.HOST }}
           -p {{ postgresql_auth_settings.default.PORT }}
           -U {{ postgresql_auth_settings.default.USER }}
           -d {{ postgresql_auth_settings.default.NAME }} "$2"' sh
           {{ postgresql_auth_settings.default.PASSWORD | quote }}
           {{ ('/tmp/migration/artifact/' ~ postgresql_component_name ~ '/' ~ postgresql_component_name ~ '.pgc') | quote }}
-      failed_when: _postgresql_restore_result.rc != 0 and 'FATAL' in (_postgresql_restore_result.stderr | default(''))
+      failed_when: _postgresql_restore_result | ansible.aap_snapshot.postgresql_restore_failed
       no_log: "{{ __postgresql_no_log }}"
       register: _postgresql_restore_result
 ...
