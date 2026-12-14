@@ -68,13 +68,13 @@ a raw DB restore. This is genuinely different per component:
   password.
 - **`automationgateway/tasks/reconcile.yml`**: runs
   `aap-gateway-manage migrate`, resets the admin password, deletes vestigial
-  `HTTPPort`/`ServiceNode`/`ServiceCluster` (+`Route` on OCP) Django objects
-  via inline Python scripts stored in `vars/main.yml`
-  (`_automationgateway_cleanup_ocp_script`,
-  `_automationgateway_cleanup_containerized_script`), calls
-  `MigrateServiceDataHasRan.mark_migration_not_completed()`, then deletes
-  the `aap-resource-server` K8s Secret (OCP) or the matching podman secrets
-  (containerized).
+  `HTTPPort`/`Route`/`ServiceNode` Django objects via the inline Python
+  script stored in `vars/main.yml` (`_automationgateway_cleanup_ocp_script`),
+  calls `MigrateServiceDataHasRan.mark_migration_not_completed()`, then deletes
+  the `aap-resource-server` K8s Secret (OCP). Containerized imports perform
+  the equivalent cleanup in
+  `roles/operations/tasks/cleanup_vestigial_objects_systemd.yml` (inline
+  `_gateway_cleanup_script`) during secret update, not in reconcile.
 - **`automationhub/tasks/reconcile.yml`**: triggers Pulp content repair via
   `POST /api/galaxy/pulp/api/v3/repair/` (`verify_checksums: true`), with a
   `rescue:` fallback that curls the repair endpoint from inside the hub pod

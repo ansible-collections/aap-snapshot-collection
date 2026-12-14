@@ -1,14 +1,19 @@
 ---
 # Podman secrets of type=mount are copied into a container at creation time and
 # are not refreshed by a plain systemd restart, so the stale container object
-# must be removed here. The installer's own systemd unit still owns actually
-# recreating the container - the next "start" against the (now-gone) container
-# name triggers its normal ExecStart, which creates a fresh one mounting the
-# just-rotated secret.
+# is removed here when a secret actually rotated. The installer's own systemd
+# unit still owns actually recreating the container - the next "start" against
+# the (now-gone) container name triggers its normal ExecStart, which creates a
+# fresh one mounting the just-rotated secret.
 #
-# For gateway, an ephemeral init container is also run after removal to delete
-# vestigial API objects (HTTPPort, ServiceNode) from the
-# restored database before the installer re-run takes ownership of the services.
+# For gateway, an ephemeral init container is also run to delete vestigial API
+# objects (HTTPPort, Route, ServiceNode) from the restored database before the
+# installer re-run takes ownership of the services. This runs on every import
+# that includes the gateway component, regardless of secret drift, because the
+# database restore always reintroduces stale rows even when the podman secrets
+# already match the artifact. The cleanup task is additionally gated on the
+# artifact manifest so a partial artifact never triggers it against a live
+# database that was not restored.
 - name: Gather user home directory
   ansible.builtin.setup:
     filter:
@@ -47,6 +52,10 @@
   containers.podman.podman_container:
     name: "{{ item }}"
     state: absent
+  when: >-
+    (_operations_podman_secret_multi_result is changed)
+    or (_operations_podman_secret_single_result is changed)
+    or (_operations_resource_server_result is changed)
   loop: >-
     {{ (_operations_current_component.has_worker_discovery | bool)
        | ternary(
@@ -107,9 +116,10 @@
 - name: Delete vestigial gateway objects via init container
   vars:
     _gateway_cleanup_script: >-
-      from aap_gateway_api.models import HTTPPort, ServiceNode;
+      from aap_gateway_api.models import HTTPPort, ServiceNode, Route;
       from aap_gateway_api.models.migrate_data import MigrateServiceDataHasRan;
       HTTPPort.objects.all().delete();
+      Route.objects.all().delete();
       ServiceNode.objects.all().delete();
       MigrateServiceDataHasRan.mark_migration_not_completed()
   containers.podman.podman_container:
@@ -139,6 +149,11 @@
          + ['-c', _gateway_cleanup_script] }}
   when:
     - component_name == 'gateway'
+    # Only clean a database this import actually restored. On a partial
+    # artifact (gateway not among the manifest components) the live gateway
+    # database is never replaced, so deleting its objects would destroy
+    # live routing data.
+    - component_name in (artifact_manifest.components | default([]) | map(attribute='name') | list)
     - _operations_gateway_image is defined
     - _operations_gateway_settings_src is defined
   no_log: "{{ not (disable_no_log | default(false) | bool) }}"

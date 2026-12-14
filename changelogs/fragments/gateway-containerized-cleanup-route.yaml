@@ -1,0 +1,4 @@
+---
+bugfixes:
+  - Delete vestigial Gateway Route objects during containerized import to match the OCP vestigial cleanup script.
+...

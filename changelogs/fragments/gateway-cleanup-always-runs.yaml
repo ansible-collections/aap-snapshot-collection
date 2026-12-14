@@ -1,0 +1,4 @@
+---
+bugfixes:
+  - Run the gateway vestigial object cleanup on every containerized import that includes the gateway component. Previously it only ran when a podman secret update reported a change, so re-importing onto an already-imported host silently skipped the cleanup and left stale Route, HTTPPort, and ServiceNode rows in the restored database. The cleanup is gated on the artifact manifest, so importing a partial artifact without gateway data never triggers it against the live gateway database.
+...
