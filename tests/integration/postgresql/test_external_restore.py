@@ -15,6 +15,8 @@ import uuid
 
 import pytest
 
+from ansible.errors import AnsibleFilterError
+
 pytestmark = pytest.mark.skipif(os.environ.get('AAP_SNAPSHOT_PG_INTEGRATION') != '1', reason='opt-in PostgreSQL integration fixture')
 ROOT = Path(__file__).parents[3]
 PREFLIGHT_SQL = (ROOT / 'roles/postgresql/files/target_preflight.sql').read_text()
@@ -145,7 +147,7 @@ def test_missing_and_mismatched_extensions_rejected_before_data_changes(database
         'extensions': {},
     }
     for extensions in [{}, {'hstore': 'other'}]:
-        with pytest.raises(ValueError, match='hstore'):
+        with pytest.raises(AnsibleFilterError, match='hstore'):
             pg.validate_target(archive, state | {'extensions': extensions}, 'pg_restore (PostgreSQL) 15.19', 'hub')
     assert sql('SELECT count(*) FROM app', 'source_db') == '1'
 

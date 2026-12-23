@@ -408,7 +408,8 @@ def test_large_restore_lists_use_file_transfer_contract():
 
 def test_extension_schema_config_data_needs_only_insert_not_create(pg):
     """Restoring extension table data must not demand CREATE on the extension schema."""
-    toc = TOC.replace('SCHEMA - public source', 'SCHEMA - ext source').replace('TABLE DATA public extension_config source', 'TABLE DATA ext extension_config source')
+    toc = TOC.replace('SCHEMA - public source', 'SCHEMA - ext source')
+    toc = toc.replace('TABLE DATA public extension_config source', 'TABLE DATA ext extension_config source')
     schema = '-- TOC entry 1 (class 2615 OID 2200)\nCREATE SCHEMA ext;\nCREATE EXTENSION IF NOT EXISTS hstore WITH SCHEMA ext;'
     archive = pg.archive_info(toc, schema)
     assert archive['schemas'] == ['public']
