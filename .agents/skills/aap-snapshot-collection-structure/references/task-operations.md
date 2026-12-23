@@ -28,7 +28,6 @@ task file):
 | `python_package` | Python package name for RPM-side introspection |
 | `secret_keys` | Which secret fields to extract/restore |
 | `k8s_secret_name` / `k8s_secret_field` | OCP secret location for this component |
-| `postgres_secret` | Name of the K8s secret holding DB credentials |
 | `podman_secret_name` / `podman_secrets` | Containerized secret names |
 | `admin_password_secret` / `admin_password_cmd` | How to reset the admin password |
 | `services` | Fixed list of systemd services (used by simple start/stop) |

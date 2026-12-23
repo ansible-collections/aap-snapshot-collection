@@ -8,7 +8,6 @@ _operations_component_config:
     secret_keys: ["controller_secret_key"]
     k8s_secret_name: "{{ operations_aap_instance_name }}-controller-secret-key"
     k8s_secret_field: "secret_key"
-    postgres_secret: "{{ operations_aap_instance_name }}-controller-postgres-configuration"
     podman_secret_name: "controller_secret_key"
     admin_password_secret: "controller-admin-password"
     admin_password_cmd: "update_password --username admin --password"
@@ -38,7 +37,6 @@ _operations_component_config:
     secret_keys: ["eda_secret_key"]
     k8s_secret_name: "{{ operations_aap_instance_name }}-eda-db-fields-encryption-secret"
     k8s_secret_field: "secret_key"
-    postgres_secret: "{{ operations_aap_instance_name }}-eda-postgres-configuration"
     podman_secret_name: "eda_secret_key"
     admin_password_secret: "eda-admin-password"
     admin_password_cmd: "update_password -u admin -p"
@@ -68,7 +66,6 @@ _operations_component_config:
     secret_keys: ["gateway_secret_key"]
     k8s_secret_name: "{{ operations_aap_instance_name }}-db-fields-encryption-secret"
     k8s_secret_field: "secret_key"
-    postgres_secret: "{{ operations_aap_instance_name }}-gateway-postgres-configuration"
     podman_secret_name: "gateway_secret_key"
     admin_password_secret: "admin-password"
     admin_password_cmd: "update_password --username admin --password"
@@ -106,7 +103,6 @@ _operations_component_config:
     optional_secret_keys: ["hub_secret"]
     k8s_secret_name: "{{ operations_aap_instance_name }}-hub-db-fields-encryption"
     k8s_secret_field: "database_fields.symmetric.key"
-    postgres_secret: "{{ operations_aap_instance_name }}-hub-postgres-configuration"
     podman_secret_name: null
     admin_password_secret: "hub-admin-password"
     admin_password_cmd: "reset-admin-password -p"

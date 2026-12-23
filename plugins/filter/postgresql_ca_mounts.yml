@@ -1,0 +1,35 @@
+---
+# Copyright: (c) 2026, Red Hat, Inc.
+# GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
+DOCUMENTATION:
+  name: postgresql_ca_mounts
+  short_description: Build read-only per-component CA certificate pod mounts
+  version_added: "1.2.0"
+  description:
+    - >-
+      Turns a mapping of component names to namespace-local CA Secret
+      references into pod C(volumes) and C(volumeMounts).
+    - >-
+      Each component's certificate is mounted read-only at
+      C(/etc/aap-snapshot-ca/<component>/ca.crt), so one component's CA is
+      never presented to another's connection.
+    - Required for C(verify-ca) and C(verify-full) connections to external PostgreSQL.
+  positional: _input
+  options:
+    _input:
+      description:
+        - Mapping of component name to a C({name, key}) Secret reference.
+        - C(key) defaults to C(ca.crt).
+      type: dict
+      required: true
+
+EXAMPLES: |
+  - name: Build CA mounts for the migration pod
+    ansible.builtin.set_fact:
+      ca: "{{ postgresql_ocp_ssl_rootcert_secrets | ansible.aap_snapshot.postgresql_ca_mounts }}"
+
+RETURN:
+  _value:
+    description: Mapping with C(volumes) and C(mounts) lists.
+    type: dict
+...
