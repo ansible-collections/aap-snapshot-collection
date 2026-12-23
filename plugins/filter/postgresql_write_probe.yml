@@ -1,0 +1,40 @@
+---
+# Copyright: (c) 2026, Red Hat, Inc.
+# GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
+DOCUMENTATION:
+  name: postgresql_write_probe
+  short_description: Build a rolled-back SQL probe that proves the target is writable
+  version_added: "1.2.0"
+  description:
+    - >-
+      Builds a single SQL script that creates and writes a uniquely named
+      throwaway table in each schema the archive restores into, then rolls the
+      whole transaction back.
+    - >-
+      Proves the real target user can actually create and insert, which a
+      privilege catalog lookup alone does not establish, and leaves no objects
+      or rows behind.
+    - Schema identifiers are quoted, so names containing quotes or spaces are safe.
+  positional: _input
+  options:
+    _input:
+      description: Archive requirements from C(postgresql_archive_info).
+      type: dict
+      required: true
+
+EXAMPLES: |
+  - name: Probe target writability in a rolled-back transaction
+    kubernetes.core.k8s_exec:
+      namespace: "{{ namespace }}"
+      pod: "{{ pod }}"
+      container: postgres
+      command: >-
+        {{ settings | ansible.aap_snapshot.postgresql_client_command(
+             ['psql', '-XAt', '--set=ON_ERROR_STOP=1', '--command',
+              archive | ansible.aap_snapshot.postgresql_write_probe]) }}
+
+RETURN:
+  _value:
+    description: A SQL script bounded by C(BEGIN;) and C(ROLLBACK;).
+    type: str
+...

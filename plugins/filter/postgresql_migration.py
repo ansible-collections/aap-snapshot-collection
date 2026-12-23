@@ -17,6 +17,7 @@ __metaclass__ = type
 import base64
 import re
 import shlex
+import uuid
 
 from ansible.errors import AnsibleFilterError
 
@@ -32,6 +33,11 @@ _IDENT = r'(?:"(?:[^"\n]|"")+"|[a-zA-Z_][a-zA-Z_0-9$]*)'
 
 def _identifier(value):
     return value[1:-1].replace('""', '"') if value.startswith('"') else value
+
+
+def _safe(value):
+    """Strip control characters so archive-derived names cannot forge terminal output."""
+    return re.sub(r'[\x00-\x1f\x7f-\x9f]', '?', str(value))
 
 
 def _reference(spec, component):
@@ -118,6 +124,133 @@ def client_command(settings, argv):
     return shlex.join(['env'] + [key + '=' + value for key, value in environment.items()] + args)
 
 
+def archive_info(toc, schema_sql):
+    """Omit extension DDL and its schema DDL, retaining extension table data."""
+    versions = {}
+    for label, key in [('database', 'source_major'), ('pg_dump', 'dump_major')]:
+        match = re.search(r'^;\s*Dumped (?:from|by) ' + label + r' version: (.+)$', toc, re.M)
+        if not match:
+            raise AnsibleFilterError('Archive is missing PostgreSQL version metadata')
+        versions[key] = _major(match[1])
+    extensions = {}
+    for match in re.finditer(r'CREATE EXTENSION IF NOT EXISTS (' + _IDENT + r') WITH SCHEMA (' + _IDENT + r');', schema_sql):
+        extensions[_identifier(match[1])] = _identifier(match[2])
+    extension_entries = [line for line in toc.splitlines() if re.match(r'^\d+; \d+ \d+ EXTENSION ', line)]
+    if len(extension_entries) != len(extensions):
+        raise AnsibleFilterError('Cannot determine all archive extension schemas')
+    lines = []
+    schemas = set(extensions.values())
+    schema_names_by_id = {}
+    for entry in re.finditer(r'^-- TOC entry (\d+) [^\n]*\n(.*?)(?=^-- TOC entry |\Z)', schema_sql, re.M | re.S):
+        schema = re.search(r'^(?:CREATE SCHEMA|COMMENT ON SCHEMA) (' + _IDENT + r')(?:;| IS )', entry[2], re.M)
+        if schema:
+            schema_names_by_id[entry[1]] = _identifier(schema[1])
+        elif re.search(r'^-- Name: public; Type: SCHEMA; Schema: -; Owner: -$', entry[2], re.M) and re.search(
+            r'^-- \*not\* creating schema, since initdb creates it$',
+            entry[2],
+            re.M,
+        ):
+            schema_names_by_id[entry[1]] = 'public'
+    for line in toc.splitlines():
+        if re.match(r'^\d+; \d+ \d+ (?:EXTENSION |COMMENT - EXTENSION )', line):
+            continue
+        # A preserved extension makes DROP SCHEMA fail, even with --no-owner.
+        schema_entry = re.match(r'^(\d+); \d+ \d+ (?:SCHEMA - |COMMENT - SCHEMA )', line)
+        if schema_entry and schemas:
+            # TOC names and owners are unquoted and can be indistinguishable.
+            # Verbose schema SQL associates each quoted identifier with its ID.
+            if schema_entry[1] not in schema_names_by_id:
+                raise AnsibleFilterError('Archive schema inspection is missing table-of-contents metadata')
+            if schema_names_by_id[schema_entry[1]] in schemas:
+                continue
+        lines.append(line)
+    application_schemas = set()
+    for match in re.finditer(
+        r'CREATE (?:UNLOGGED )?(?:TABLE|SEQUENCE|VIEW|MATERIALIZED VIEW|FOREIGN TABLE|TYPE|DOMAIN|FUNCTION|PROCEDURE) (' + _IDENT + r')\.',
+        schema_sql,
+    ):
+        application_schemas.add(_identifier(match[1]))
+    # Match complete schema names against SQL-derived namespaces. TOC names
+    # are not quoted and may themselves contain whitespace.
+    known_schemas = application_schemas | set(extensions.values()) | {'public'}
+    for line in toc.splitlines():
+        match = re.match(r'^\d+; \d+ \d+ (TABLE DATA|TABLE|SEQUENCE|FUNCTION|TYPE) (.+)', line)
+        if match:
+            for schema in sorted(known_schemas, key=len, reverse=True):
+                if match[2].startswith(schema + ' '):
+                    # TABLE DATA alone in an extension's schema is
+                    # configuration-table data, which needs INSERT, not
+                    # CREATE, on the administrator-owned schema. DDL entries
+                    # still require CREATE, so shared schemas like public
+                    # keep their privilege check.
+                    if not (match[1] == 'TABLE DATA' and schema in schemas):
+                        application_schemas.add(schema)
+                    break
+    restored_schemas = [_identifier(match[1]) for match in re.finditer(r'CREATE SCHEMA (' + _IDENT + r');', schema_sql)]
+    return dict(
+        versions,
+        extensions=extensions,
+        schemas=sorted(application_schemas),
+        restored_schemas=[schema for schema in restored_schemas if schema not in schemas],
+        restore_toc='\n'.join(lines) + '\n',
+    )
+
+
+def validate_target(archive, state, restore_version, component):
+    """Fail closed on prerequisites before application downtime or cleanup."""
+    restore = _major(restore_version)
+    target = int(state['version']) // 10000
+    if target < max(archive['source_major'], archive['dump_major']):
+        raise AnsibleFilterError('PostgreSQL downgrade is unsupported: target version must be at least source and dump versions')
+    if restore < max(archive['dump_major'], target):
+        raise AnsibleFilterError('PostgreSQL restore client version is incompatible; select a client image at least as new as dump and target')
+    if not state.get('writable'):
+        raise AnsibleFilterError('Target database must be writable')
+    if not state.get('database_create'):
+        raise AnsibleFilterError('Target user requires CREATE privilege on the database')
+    if state.get('unowned_objects', 0):
+        raise AnsibleFilterError('Target application-object ownership must belong to the target database user or an inherited role')
+    for schema in archive['schemas']:
+        rights = state.get('schemas', {}).get(schema)
+        if rights is None and schema in archive['restored_schemas']:
+            continue
+        if not rights or not rights['usage'] or not rights['create']:
+            raise AnsibleFilterError('Provision target schema with USAGE and CREATE privileges: ' + _safe(schema))
+    for schema in archive['restored_schemas']:
+        if schema in state.get('schemas', {}) and not state['schemas'][schema]['owned']:
+            raise AnsibleFilterError('Target schema ownership is required for cleanup: ' + _safe(schema))
+    required = dict(archive['extensions'])
+    if component == 'hub' and 'hstore' not in required:
+        required['hstore'] = 'public'
+    for extension, schema in required.items():
+        if not state.get('extension_config_privileges', {}).get(extension, True):
+            raise AnsibleFilterError('Target extension configuration tables require INSERT privilege: ' + _safe(extension))
+        if state.get('extensions', {}).get(extension) != schema:
+            raise AnsibleFilterError('Provision target extension {} in schema {} before import'.format(_safe(extension), _safe(schema)))
+    return True
+
+
+def write_probe(archive):
+    """Exercise CREATE and INSERT as the real target user without leaving data."""
+
+    def quote_ident(value):
+        return '"' + value.replace('"', '""') + '"'
+
+    table = quote_ident('__aap_snapshot_probe_' + uuid.uuid4().hex)
+    statements = ['BEGIN;']
+    for schema in archive['schemas']:
+        qualified = quote_ident(schema) + '.' + table
+        statements.extend(
+            [
+                'CREATE SCHEMA IF NOT EXISTS ' + quote_ident(schema) + ';',
+                'CREATE TABLE ' + qualified + ' (value integer);',
+                'INSERT INTO ' + qualified + ' VALUES (1);',
+            ],
+        )
+    statements.append('ROLLBACK;')
+    return '\n'.join(statements)
+
+
 def ca_mounts(references):
     """Build read-only, per-component mounts from namespace-local Secrets."""
     result = {'volumes': [], 'mounts': []}
@@ -190,6 +323,9 @@ class FilterModule:
             'postgresql_client_command': client_command,
             'postgresql_dbname': dbname_connection,
             'postgresql_ca_mounts': ca_mounts,
+            'postgresql_archive_info': archive_info,
+            'postgresql_validate_target': validate_target,
+            'postgresql_write_probe': write_probe,
             'postgresql_restore_failed': restore_failed,
             'postgresql_validate_dump_client': validate_dump_client,
         }

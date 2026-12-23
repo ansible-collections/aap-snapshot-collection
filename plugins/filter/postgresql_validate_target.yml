@@ -1,0 +1,56 @@
+---
+# Copyright: (c) 2026, Red Hat, Inc.
+# GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
+DOCUMENTATION:
+  name: postgresql_validate_target
+  short_description: Assert a target database can accept a restore before downtime
+  version_added: "1.2.0"
+  description:
+    - >-
+      Compares an archive's requirements against the observed state of the
+      target database and fails if the restore could not succeed.
+    - >-
+      Checks server and restore-client versions, rejects downgrades, requires
+      the database to be writable, and requires the target user to own the
+      application objects and hold C(USAGE) and C(CREATE) on each schema.
+    - >-
+      Requires every extension the archive uses to already exist on the target
+      in the same schema, because the restore deliberately does not create
+      extensions. Failures name the extension and schema to provision.
+    - >-
+      Intended to run while AAP is still serving, so prerequisite problems are
+      reported before the application is idled.
+  positional: _input, state, restore_version, component
+  options:
+    _input:
+      description: Archive requirements from C(postgresql_archive_info).
+      type: dict
+      required: true
+    state:
+      description: Target state reported by the C(target_preflight.sql) query.
+      type: dict
+      required: true
+    restore_version:
+      description: Version string of the C(pg_restore) client that will be used.
+      type: str
+      required: true
+    component:
+      description: Component name, used for component-specific requirements.
+      type: str
+      required: true
+
+EXAMPLES: |
+  - name: Validate the target before downtime
+    ansible.builtin.assert:
+      that:
+        - archive | ansible.aap_snapshot.postgresql_validate_target(
+            target_state.stdout | from_json, restore_client.stdout, 'hub')
+      quiet: true
+
+RETURN:
+  _value:
+    description:
+      - C(true) when the target satisfies every prerequisite.
+      - Raises a filter error naming the first unmet prerequisite otherwise.
+    type: bool
+...
