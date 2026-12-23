@@ -5,10 +5,14 @@ Common failure scenarios and recovery procedures for the
 
 ## OCP Import Failures
 
-When an OCP import fails mid-run, the `always` block in the import playbook
-attempts automatic recovery: it scales operators back to 1 replica and
-un-idles the AAP CR. However, some resources require manual cleanup depending
-on where the failure occurred.
+When an OCP import fails mid-run, the `rescue` block in the import playbook
+attempts automatic recovery, but only for quiesce steps that actually ran:
+operators are scaled back to 1 replica and the AAP CR is un-idled once AAP
+downtime had started, and the Lightspeed and MCP workloads are restored if
+their scale-down had run. Failures before those steps leave the target
+untouched. If the failure occurred inside a quiesce step itself, part of it
+may have been applied — verify workload state manually. Some resources also
+require manual cleanup depending on where the failure occurred.
 
 ### Leftover Temporary Resources
 

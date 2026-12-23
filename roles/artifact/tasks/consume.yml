@@ -233,6 +233,15 @@
   when: aap_platform == 'operator'
   environment: "{{ artifact_ocp_environment }}"
   block:
+    # Each recovery step must reverse only a quiesce step that actually ran,
+    # so the flags are set after the corresponding step succeeds. Recovery
+    # must not run for failures that happened before anything was quiesced -
+    # otherwise it scales up and un-idles an untouched target.
+    - name: Reset OCP import recovery state
+      ansible.builtin.set_fact:
+        _artifact_lightspeed_mcp_scaled_down: false
+        _artifact_aap_downtime_started: false
+
     # --- Pre-import checks ---
     - name: Validate target version matches artifact
       ansible.builtin.include_role:
@@ -323,6 +332,10 @@
       vars:
         ocp_utils_lightspeed_mcp_scale_down: true
 
+    - name: Record Lightspeed and MCP scale-down for recovery
+      ansible.builtin.set_fact:
+        _artifact_lightspeed_mcp_scaled_down: true
+
     # --- Idle AAP for import ---
     - name: Set AAP to idle
       ansible.builtin.include_role:
@@ -337,6 +350,10 @@
         tasks_from: scale_operators.yml
       vars:
         ocp_operator_replicas: 0
+
+    - name: Record start of AAP downtime for recovery
+      ansible.builtin.set_fact:
+        _artifact_aap_downtime_started: true
 
     # --- Import databases ---
     - name: Import controller
@@ -548,12 +565,15 @@
         _artifact_import_succeeded: true
 
   rescue:
+    # Each recovery step reverses a quiesce step that actually ran. A step
+    # that was never reached leaves the target exactly as it was found.
     - name: Scale operators back up (recovery)
       ansible.builtin.include_role:
         name: ansible.aap_snapshot.ocp_utils
         tasks_from: scale_operators.yml
       vars:
         ocp_operator_replicas: 1
+      when: _artifact_aap_downtime_started | default(false) | bool
 
     - name: Resume AAP (recovery)
       ansible.builtin.include_role:
@@ -561,6 +581,7 @@
         tasks_from: idle_aap.yml
       vars:
         ocp_idle_aap: false
+      when: _artifact_aap_downtime_started | default(false) | bool
 
     - name: Restore Lightspeed and MCP workloads after failed import
       ansible.builtin.include_role:
@@ -568,13 +589,22 @@
         tasks_from: scale_lightspeed_mcp.yml
       vars:
         ocp_utils_lightspeed_mcp_scale_down: false
+      when: _artifact_lightspeed_mcp_scaled_down | default(false) | bool
 
     - name: Report import failure
       ansible.builtin.fail:
         msg: >-
-          Import failed. Operators and AAP have been restored.
+          Import failed.
+          {{ (_artifact_aap_downtime_started | default(false) | bool)
+             | ternary('Operators and AAP have been restored.',
+                       'AAP downtime had not started; operators and AAP were left untouched.') }}
+          {{ (_artifact_lightspeed_mcp_scaled_down | default(false) | bool)
+             | ternary('Lightspeed and MCP workloads were restored.',
+                       'Lightspeed and MCP workloads were left untouched.') }}
+          If the failed task was itself a quiesce step, verify the target's
+          workload state manually.
           Failed task: {{ ansible_failed_task.name | default('unknown') }}.
-          Error: {{ ansible_failed_result.msg | default(ansible_failed_result | to_nice_json) }}
+          Review the failed task; database output is protected by no_log.
 
   always:
     - name: Remove temporary migration resources

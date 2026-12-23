@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - Only run OCP import recovery when downtime had actually started, so an import that fails during pre-import checks no longer scales operators up and un-idles an untouched target.
+  - Stop interpolating the raw failed result into the OCP import failure message, which could surface ``no_log`` protected database output.
+...
