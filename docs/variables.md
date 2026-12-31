@@ -170,6 +170,7 @@ temp_pvc_size=10Gi
 | `idle_wait_delay` | `10` | Seconds between idle status checks |
 | `scale_wait_retries` | `30` | Retry count when waiting for operator scale |
 | `scale_wait_delay` | `10` | Seconds between scale status checks |
+| `artifact_copy_timeout` | `7200` | Seconds allowed for copying the artifact into the temporary pod when kubernetes.core is 6.6.0 or newer. Earlier releases do not accept this option |
 
 ## Reconcile Variables
 
