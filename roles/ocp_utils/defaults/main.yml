@@ -39,6 +39,11 @@ ocp_utils_idle_wait_delay: 10
 ocp_utils_scale_wait_retries: 30
 ocp_utils_scale_wait_delay: 10
 
+# kubernetes.core 6.6.0 gave k8s_cp copy_timeout a 300 second default, which
+# aborts large artifact uploads. Earlier releases do not accept the option.
+# Override with -e artifact_copy_timeout=<seconds>.
+ocp_utils_artifact_copy_timeout: "{{ artifact_copy_timeout | default(7200) }}"
+
 # Temporary workaround for AAP operators that do not scale these workloads
 # when the AnsibleAutomationPlatform idle_aap field is set.
 __ocp_utils_lightspeed_mcp_components:

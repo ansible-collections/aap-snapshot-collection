@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - ocp_utils - Pass ``copy_timeout`` to ``kubernetes.core.k8s_cp`` when copying an import artifact into the temporary pod on kubernetes.core 6.6.0 or newer, so large imports are not stopped by that release's 300 second default. The limit is ``artifact_copy_timeout`` (default 7200 seconds). Older kubernetes.core releases do not accept the option and keep the previous call (https://issues.redhat.com/browse/AAP-105367).

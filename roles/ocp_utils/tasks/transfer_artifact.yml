@@ -35,6 +35,19 @@
   failed_when: false
   changed_when: false
 
+- name: Record installed kubernetes.core version
+  ansible.builtin.set_fact:
+    _ocp_utils_k8s_core_version: >-
+      {{ lookup('community.general.collection_version',
+                'kubernetes.core',
+                result_not_found='',
+                errors='ignore') }}
+  changed_when: false
+  when: >-
+    _ocp_utils_remote_checksum.rc | default(1) != 0
+    or (_ocp_utils_remote_checksum.stdout | default('') | split(' ') | first)
+       != _ocp_utils_artifact_stat.stat.checksum
+
 - name: Copy artifact to temporary pod
   kubernetes.core.k8s_cp:
     namespace: "{{ ocp_utils_ocp_namespace }}"
@@ -42,6 +55,11 @@
     local_path: "{{ _ocp_utils_artifact_real_path }}"
     remote_path: "/tmp/migration/artifact.tar"
     state: to_pod
+    copy_timeout: >-
+      {{ (ocp_utils_artifact_copy_timeout | int)
+         if (_ocp_utils_k8s_core_version is match('^[0-9]')
+             and _ocp_utils_k8s_core_version is version('6.6.0', '>='))
+         else omit }}
   environment: "{{ ocp_utils_ocp_environment }}"
   when: >-
     _ocp_utils_remote_checksum.rc | default(1) != 0
