@@ -1,2 +1,2 @@
-pyyaml>=6.0
+pyyaml>=6.0.5
 kubernetes>=37.0.3
